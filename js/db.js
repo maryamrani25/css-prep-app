@@ -3,8 +3,10 @@
 //   _u     — last-updated time (ms), used to resolve sync conflicts
 //   _dirty — 1 if not yet uploaded to the cloud
 const DB_NAME = 'css-prep';
-const DB_VERSION = 1;
-export const STORES = ['progress', 'sessions', 'plans', 'notes', 'meta'];
+// v1 = Stage 1. v2 (Stage 2) only ADDS stores; existing data is never touched.
+const DB_VERSION = 2;
+export const STORES = ['progress', 'sessions', 'plans', 'notes', 'meta',
+  'attempts', 'answers', 'mocks', 'vocab', 'news', 'library'];
 
 let dbp = null;
 function open() {

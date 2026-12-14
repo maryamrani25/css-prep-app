@@ -1,6 +1,6 @@
 // Pure logic: dates, daily planner, achievement %, streaks, XP, badges.
 // No UI and no storage here, so it can be tested on its own.
-import { COMPULSORY } from './data.js';
+
 
 // ---------- dates (local time, YYYY-MM-DD) ----------
 export const ymd = (d = new Date()) => {
@@ -15,11 +15,14 @@ export const monthStart = s => s.slice(0, 8) + '01';
 
 // ---------- statuses ----------
 export const STATUS = {
-  not: 'Not Started', learning: 'Learning', done: 'Completed',
-  due: 'Revision Due', passed: 'Test Passed', improve: 'Needs Improvement',
+  not: 'Not Started', learning: 'In Progress', done: 'Studied',
+  due: 'Revision Due', improve: 'Needs Improvement', passed: 'Test Passed', mastered: 'Mastered',
 };
-// Completed / Revision Due / Test Passed all count as syllabus covered.
-export const isCovered = p => p && (p.status === 'done' || p.status === 'passed');
+// Statuses the user may set by hand. "Mastered" is earned only through tests
+// (Stage 2 practice), never by opening a unit or spending time on it.
+export const MANUAL_STATUSES = ['not', 'learning', 'done', 'improve', 'passed'];
+// Studied / Revision Due / Test Passed / Mastered all count as syllabus covered.
+export const isCovered = p => p && (p.status === 'done' || p.status === 'passed' || p.status === 'mastered');
 export function effectiveStatus(p, today) {
   if (!p) return 'not';
   if (p.status === 'done' && p.nextRev && p.nextRev <= today) return 'due';
@@ -31,14 +34,22 @@ export const REV_GAPS = [1, 3, 7, 21, 45]; // days after completion / each revis
 export const DEFAULT_SETTINGS = {
   id: 'settings', dailyMinutes: 300, streakMin: 30, firstPassDays: 180,
   startDate: null, name: '', examLabel: 'CE-2028',
+  // Stage 2 (M1): per-subject daily minutes; breaks are NOT included.
+  finalized: [],                 // optional subject codes the user finalized
+  hours: { ESSAY: 120, PRECIS: 120, GSA: 120, CA: 120, PA: 120, IS: 120, CS: 120 },
+  newsMin: 30, vocabMin: 30, revisionMin: 30,
+  countNewsAsCA: false,          // newspaper time counts toward Current Affairs only if true
+  passPct: 70,                   // test score that marks a unit "Test Passed"
+  masteryPct: 85, masteryTests: 2, // Mastered = this score on this many separate tests
 };
 
-// Fraction of the daily time that is actually planned (rest = breaks/buffer)
-const PLAN_SHARE = 0.9;
-const BLOCKS = { english: 60, news: 30, main1: 90, main2: 60, revision: 30 }; // ratios out of 270
+export function plannedMinutes(settings, subjects) {
+  let t = 0;
+  for (const s of subjects) t += settings.hours?.[s.id] ?? 0;
+  return t + (settings.newsMin || 0) + (settings.vocabMin || 0) + (settings.revisionMin || 0);
+}
 
 // ---------- planner ----------
-const MAIN_SUBJECTS = ['GSA', 'PA', 'IS', 'CA'];
 
 function nextUnit(subject, units, prog) {
   const list = units.filter(u => u.subject === subject);
@@ -53,47 +64,34 @@ export function subjectMinutes(sessions) {
   return m;
 }
 
-export function buildPlan(date, settings, units, prog, sessions) {
-  const total = Math.round(settings.dailyMinutes * PLAN_SHARE / 5) * 5;
-  const scale = total / 270;
-  const mins = k => Math.max(10, Math.round(BLOCKS[k] * scale / 5) * 5);
+export function buildPlan(date, settings, units, prog, sessions, subjects) {
   const tasks = [];
-  const add = (key, kind, subject, unit, title, planned) =>
-    tasks.push({ id: `${date}-${key}`, kind, subject, unitId: unit ? unit.id : null, title, planned, done: false, doneMinutes: 0 });
-
-  // 1) English improvement (Précis daily; Essay practice on Saturdays)
-  const isSat = parse(date).getDay() === 6;
-  let eu = isSat ? nextUnit('ESSAY', units, prog) : null;
-  if (!eu) eu = nextUnit('PRECIS', units, prog) || nextUnit('ESSAY', units, prog);
-  if (eu) add('eng', 'learn', eu.subject, eu, eu.title, mins('english'));
-  else add('eng', 'practice', 'PRECIS', null, 'English practice: précis or essay writing', mins('english'));
-
-  // 2) Current affairs reading (supplementary daily habit)
-  add('news', 'news', 'CA', null, 'Read a newspaper & note current-affairs points', mins('news'));
-
-  // 3) Two main subject blocks — subject furthest behind its estimated hours goes first
-  const sm = subjectMinutes(sessions);
-  const ranked = COMPULSORY.filter(s => MAIN_SUBJECTS.includes(s.id))
-    .map(s => ({ s, ratio: (sm[s.id] || 0) / (s.estHours * 60), u: nextUnit(s.id, units, prog) }))
-    .filter(x => x.u)
-    .sort((a, b) => a.ratio - b.ratio || MAIN_SUBJECTS.indexOf(a.s.id) - MAIN_SUBJECTS.indexOf(b.s.id));
-  // Rotate slightly by day so the same pair is not always chosen on ties
-  const picks = ranked.slice(0, 2);
-  picks.forEach((x, i) => add(`main${i + 1}`, 'learn', x.s.id, x.u, x.u.title, mins(i ? 'main2' : 'main1')));
-  if (!picks.length) add('main1', 'practice', null, null, 'Past-paper practice on completed topics', mins('main1') + mins('main2'));
-
+  const add = (key, kind, subject, unit, title, planned) => {
+    if (planned > 0) tasks.push({ id: `${date}-${key}`, kind, subject, unitId: unit ? unit.id : null, title, planned, done: false, doneMinutes: 0 });
+  };
+  // 1) One block per active subject, with the user's own daily minutes
+  for (const s of subjects) {
+    const mins = settings.hours?.[s.id] ?? 0;
+    if (!mins) continue;
+    const u = nextUnit(s.id, units, prog);
+    if (u) add(s.id, 'learn', s.id, u, u.title, mins);
+    else add(s.id, 'practice', s.id, null, `${s.name}: past-paper / revision practice`, mins);
+  }
+  // 2) Newspaper (separate; not counted toward Current Affairs unless chosen)
+  add('news', 'news', settings.countNewsAsCA ? 'CA' : null, null, 'Read a newspaper & note current-affairs points', settings.newsMin || 0);
+  // 3) Vocabulary practice (separate)
+  add('vocab', 'vocab', null, null, 'Vocabulary practice: learn and revise new words', settings.vocabMin || 0);
   // 4) Revision (spaced repetition) — oldest due first
   const due = units.filter(u => effectiveStatus(prog[u.id], date) === 'due')
     .sort((a, b) => (prog[a.id].nextRev || '').localeCompare(prog[b.id].nextRev || ''));
-  if (due.length) add('rev', 'revision', due[0].subject, due[0], 'Revise: ' + due[0].title, mins('revision'));
-  else add('rev', 'review', null, null, "Review today's notes and new vocabulary", mins('revision'));
-
-  return { id: date, target: settings.dailyMinutes, tasks, missed: false };
+  if (due.length) add('rev', 'revision', due[0].subject, due[0], 'Revise: ' + due[0].title, settings.revisionMin || 0);
+  else add('rev', 'review', null, null, "Review today's notes", settings.revisionMin || 0);
+  return { id: date, target: tasks.reduce((a, t) => a + t.planned, 0), tasks, missed: false };
 }
 
-export const missedPlan = (date, settings) => ({
-  id: date, target: settings.dailyMinutes, tasks: [], missed: true,
-  plannedTotal: Math.round(settings.dailyMinutes * PLAN_SHARE / 5) * 5,
+export const missedPlan = (date, settings, subjects) => ({
+  id: date, target: plannedMinutes(settings, subjects), tasks: [], missed: true,
+  plannedTotal: plannedMinutes(settings, subjects),
 });
 
 // ---------- achievement % (from completed tasks only) ----------
