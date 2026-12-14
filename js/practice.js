@@ -1,9 +1,9 @@
 // Stage 2 · M2 — Practice: MCQs, written answers, past papers.
 // Every question shows its source label. AI questions are never shown as past papers.
-import { MCQS, WRITTEN, BANK_VERSION } from './qbank.js?v=2m2';
+import { MCQS, WRITTEN, BANK_VERSION } from './qbank.js?v=2m3';
 
 let C = null; // context from app.js: { S, db, $, esc, uid, toast, modal, closeModal, render, Sync, today, UNITS(), SUBJ(), SUBJECTS() }
-export const P = { attempts: [], answers: [], papers: [], bookmarks: {}, practice: [] };
+export const P = { attempts: [], answers: [], papers: [], bookmarks: {}, practice: [], mocksAll: [] };
 export function initPractice(ctx) { C = ctx; }
 
 export async function loadPractice() {
@@ -12,7 +12,8 @@ export async function loadPractice() {
   P.answers = await db.all('answers');
   P.papers = (await db.all('papers')).sort((a, b) => a.subject.localeCompare(b.subject) || a.year.localeCompare(b.year));
   P.bookmarks = Object.fromEntries((await db.all('bookmarks')).filter(b => b.on).map(b => [b.id, true]));
-  P.practice = (await db.all('mocks')).filter(m => m.kind === 'practice').sort((a, b) => b.ts - a.ts);
+  P.mocksAll = await db.all('mocks');
+  P.practice = P.mocksAll.filter(m => ['practice', 'mock-mcq'].includes(m.kind)).sort((a, b) => b.ts - a.ts);
 }
 
 export const SOURCE_LABEL = {
@@ -69,6 +70,7 @@ export function viewPractice() {
     <a class="card hub" href="#/mcq"><div class="hub-i">✅</div><h3>MCQ Practice</h3><p class="muted sm">By subject or topic · difficulty · random, unattempted, mistakes or bookmarks</p></a>
     <a class="card hub" href="#/written"><div class="hub-i">✍️</div><h3>Written Practice</h3><p class="muted sm">Short, long, conceptual and analytical questions · word count · save drafts</p></a>
     <a class="card hub" href="#/papers"><div class="hub-i">📄</div><h3>Past Papers</h3><p class="muted sm">CSPs compilation · Essay, Précis, GSA, Islamiat, Pak Affairs, Current Affairs</p></a>
+    <a class="card hub" href="#/mock"><div class="hub-i">⏱️</div><h3>Mock Exams</h3><p class="muted sm">Timed MCQ and written mocks · countdown · mark for review · auto-save</p></a>
     <a class="card hub" href="#/answers"><div class="hub-i">🗂️</div><h3>My Answers</h3><p class="muted sm">All drafts and submitted written answers</p></a>
   </div>
   <section class="card"><h3>My recent results</h3>${recent || '<p class="muted sm">No practice sessions yet.</p>'}</section>
@@ -217,7 +219,7 @@ export function viewWrite(id) {
   const { esc } = C;
   const q = findWritten(id);
   if (!q) return '<p class="muted">Question not found (if it is a past paper, import the pack first).</p>';
-  const a = P.answers.find(x => x.qid === id);
+  const a = P.answers.find(x => x.qid === id && !x.mockId);
   const ti = q.topic ? topicInfo(q.topic) : null;
   const target = q.type === 'essay' ? '2500–3000 words (as instructed in recent essay papers)' : q.type === 'short' ? 'about 150–250 words' : 'about 600–1000 words';
   return `<a href="#/written" class="back">← Written Practice</a>
@@ -233,7 +235,7 @@ export function viewWrite(id) {
     <textarea id="ans" rows="16" placeholder="Write your answer here. Start with an introduction, use headings, give examples, end with a conclusion.">${esc(a?.text || '')}</textarea>
     <div class="row between" style="margin-top:.6rem"><span class="muted sm">${a ? (a.status === 'submitted' ? 'Submitted ' + a.submittedAt : 'Draft saved ' + new Date(a._u || Date.now()).toLocaleString()) : 'Not saved yet'}</span>
     <span class="row gap"><button class="btn ghost" data-act="ans-save" data-id="${id}">Save draft</button><button class="btn primary" data-act="ans-submit" data-id="${id}">Submit answer</button></span></div>
-    <p class="hint">Evaluation (marking rubric + "Copy for Claude evaluation") arrives in the next milestone. Submitted answers stay editable and saved.</p>
+    ${a && a.status === 'submitted' ? `<div class="row end"><a class="btn ghost" href="#/evaluate/${a.id}">Evaluate this answer →</a></div>` : ''}
   </section>`;
 }
 export function wireWrite() {
@@ -247,7 +249,7 @@ async function saveAnswer(id, submit) {
   const { $, db } = C;
   const q = findWritten(id); const text = $('#ans').value;
   if (submit && words(text) < 20) { C.toast('Write at least 20 words before submitting.'); return; }
-  const prev = P.answers.find(x => x.qid === id);
+  const prev = P.answers.find(x => x.qid === id && !x.mockId);
   const rec = {
     ...(prev || { id: C.uid(), qid: id, created: C.today() }),
     source: q.source, subject: q.subject || subjOfTopic(q.topic), topic: q.topic || null,
@@ -266,7 +268,7 @@ export function viewAnswers() {
   return `<a href="#/practice" class="back">← Practice</a><h1>My Answers</h1>
   ${list.map(a => `<div class="wq"><div class="grow"><div class="sm"><span class="pill ${a.source === 'pp' ? 'src-pp' : 'src-ai'}">${SOURCE_LABEL[a.source]}${a.year ? ' · ' + a.year : ''}</span> <span class="pill ${a.status === 'submitted' ? 'st-done' : ''}">${a.status}</span> <span class="muted">${a.words} words</span></div>
     <div class="wq-t">${esc(a.question.slice(0, 180))}${a.question.length > 180 ? '…' : ''}</div></div>
-    <button class="btn ghost sm" data-act="write" data-id="${a.qid}">Open</button></div>`).join('') || '<p class="muted">No answers yet. Go to Written Practice to start.</p>'}`;
+    <span class="row gap"><span class="muted sm">${(a.evals || []).length ? (a.evals.slice(-1)[0].kind === 'self' ? 'Self: ' : 'AI-est.: ') + a.evals.slice(-1)[0].marks + '/' + a.evals.slice(-1)[0].outOf : ''}</span>${a.status === 'submitted' ? `<a class="btn primary sm" href="#/evaluate/${a.id}">Evaluate</a>` : ''}${a.mockId ? '' : `<button class="btn ghost sm" data-act="write" data-id="${a.qid}">Open</button>`}</span></div>`).join('') || '<p class="muted">No answers yet. Go to Written Practice to start.</p>'}`;
 }
 
 // ---------- Past papers ----------

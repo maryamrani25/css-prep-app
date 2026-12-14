@@ -1,8 +1,9 @@
-import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=2m2';
-import { db, requestPersistence, STORES } from './db.js?v=2m2';
-import * as L from './logic.js?v=2m2';
-import * as Sync from './sync.js?v=2m2';
-import * as PR from './practice.js?v=2m2';
+import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=2m3';
+import { db, requestPersistence, STORES } from './db.js?v=2m3';
+import * as L from './logic.js?v=2m3';
+import * as Sync from './sync.js?v=2m3';
+import * as PR from './practice.js?v=2m3';
+import * as MK from './mock.js?v=2m3';
 
 // ======================= state =======================
 // Active subjects = 6 compulsory + finalized optionals (rebuilt when settings change)
@@ -187,7 +188,10 @@ views.written = () => PR.viewWritten();
 views.write = id => PR.viewWrite(id);
 views.answers = () => PR.viewAnswers();
 views.papers = id => PR.viewPapers(id);
-const PRACTICE_VIEWS = ['practice', 'mcq', 'written', 'write', 'answers', 'papers'];
+views.mock = () => MK.viewMock();
+views.mockresult = id => MK.viewMockResult(id);
+views.evaluate = id => MK.viewEvaluate(id);
+const PRACTICE_VIEWS = ['practice', 'mcq', 'written', 'write', 'answers', 'papers', 'mock', 'mockresult', 'evaluate'];
 const OPEN = new Set(); // topics the user has expanded (kept open across re-renders)
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.topic) d.open ? OPEN.add(d.dataset.topic) : OPEN.delete(d.dataset.topic); }, true);
 
@@ -402,7 +406,7 @@ views.settings = () => {
     <div class="row gap"><button class="btn ghost" data-act="export">⬇ Download backup</button>
     <label class="btn ghost">⬆ Restore backup<input type="file" id="imp" accept=".json" hidden></label></div></section>
 
-  <section class="card"><h3>About</h3><p class="muted sm">CSS Prep · Stage 2 (M2). Syllabus: ${esc(SOURCE)}. ${UNITS.length} study units from ${SUBJECTS.length} active subjects. Data is stored on this device${cfg ? ' and in your Supabase account' : ''}.</p>
+  <section class="card"><h3>About</h3><p class="muted sm">CSS Prep · Stage 2 (M3). Syllabus: ${esc(SOURCE)}. ${UNITS.length} study units from ${SUBJECTS.length} active subjects. Data is stored on this device${cfg ? ' and in your Supabase account' : ''}.</p>
     <button class="btn danger sm" data-act="reset">Erase all data on this device</button></section>`;
 };
 
@@ -416,7 +420,7 @@ function render() {
   const r = route();
   $('#view').innerHTML = views[r.name](r.arg);
   document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('active', a.dataset.view === r.name || (r.name === 'subject' && a.dataset.view === 'syllabus') || (PRACTICE_VIEWS.includes(r.name) && a.dataset.view === 'practice')));
-  PR.wireMcqSetup(); PR.wireWritten(); PR.wireWrite(); PR.wirePapers();
+  PR.wireMcqSetup(); PR.wireWritten(); PR.wireWrite(); PR.wirePapers(); MK.wireMock(); MK.wireEvaluate();
   renderTimerBar();
   const imp = $('#imp'); if (imp) imp.onchange = importBackup;
 }
@@ -429,6 +433,7 @@ document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act, id = el.dataset.id;
   if (await PR.practiceAction(act, el)) return;
+  if (await MK.mockAction(act, el)) return;
   if (act === 'modal-close') return closeModal();
   if (act === 'task-start') {
     const tk = findTask(id); startTimer({ taskId: tk.id, unitId: tk.unitId, subject: tk.subject, kind: tk.kind, title: tk.title }); render();
@@ -570,7 +575,8 @@ async function importBackup(e) {
 
 // ======================= boot =======================
 async function boot() {
-  PR.initPractice({ S, db, $, esc, uid, toast, modal, closeModal, render: () => render(), Sync, today, UNITS: () => UNITS, SUBJ: () => SUBJ, SUBJECTS: () => SUBJECTS });
+  const ctx = { S, db, $, esc, uid, toast, modal, closeModal, render: () => render(), Sync, today, UNITS: () => UNITS, SUBJ: () => SUBJ, SUBJECTS: () => SUBJECTS };
+  PR.initPractice(ctx); MK.initMock(ctx);
   await loadAll();
   await PR.loadPractice();
   await ensureSetup();
@@ -580,7 +586,7 @@ async function boot() {
     const el = $('#sync-dot'); if (el) { el.className = 'sync-dot ' + st.status; el.title = 'Sync: ' + st.status; }
     const s2 = $('#sync-status'); if (s2 && route().name === 'settings') render();
   });
-  window.addEventListener('synced', async () => { await loadAll(); await PR.loadPractice(); await ensureSetup(); if (!$('#modal').hidden || ['write', 'mcq'].includes(route().name)) return; render(); });
+  window.addEventListener('synced', async () => { await loadAll(); await PR.loadPractice(); await ensureSetup(); if (!$('#modal').hidden || ['write', 'mcq', 'mock', 'evaluate'].includes(route().name)) return; render(); });
   Sync.initSync();
   // New day while the app stays open
   let lastDay = today();

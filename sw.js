@@ -1,9 +1,9 @@
 // Service worker: makes the app open and work with no internet.
 // When you publish a new version, change VERSION so phones fetch the update.
-const VERSION = 'css-prep-v2.0.0-m2';
+const VERSION = 'css-prep-v2.0.0-m3';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/app.js?v=2m2', './js/data.js?v=2m2', './js/db.js?v=2m2', './js/logic.js?v=2m2', './js/sync.js?v=2m2', './js/practice.js?v=2m2', './js/qbank.js?v=2m2',
+  './js/app.js?v=2m3', './js/data.js?v=2m3', './js/db.js?v=2m3', './js/logic.js?v=2m3', './js/sync.js?v=2m3', './js/practice.js?v=2m3', './js/qbank.js?v=2m3', './js/mock.js?v=2m3',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 
