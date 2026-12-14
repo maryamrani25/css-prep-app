@@ -1,9 +1,9 @@
 // Service worker: makes the app open and work with no internet.
 // When you publish a new version, change VERSION so phones fetch the update.
-const VERSION = 'css-prep-v1.0.0';
+const VERSION = 'css-prep-v2.0.0-m1';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/app.js', './js/data.js', './js/db.js', './js/logic.js', './js/sync.js',
+  './js/app.js?v=2m1', './js/data.js?v=2m1', './js/db.js?v=2m1', './js/logic.js?v=2m1', './js/sync.js?v=2m1',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 
@@ -24,7 +24,7 @@ self.addEventListener('fetch', e => {
   // App files: network first (get updates), fall back to cache when offline
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(req).then(res => { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); return res; })
+      fetch(req, { cache: 'no-cache' }).then(res => { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); return res; })
         .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
     );
     return;
