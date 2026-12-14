@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CSS Prep</title>
+<meta name="description" content="CSS exam preparation: FPSC syllabus tracker, daily plan, streaks and progress.">
+<meta name="theme-color" content="#0f0b1f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <nav class="nav">
+    <div class="brand"><span class="logo">🎓</span><span>CSS Prep</span><span id="sync-dot" class="sync-dot off" title="Sync"></span></div>
+    <a href="#/today" data-view="today"><span>🏠</span><em>Today</em></a>
+    <a href="#/syllabus" data-view="syllabus"><span>📚</span><em>Syllabus</em></a>
+    <a href="#/progress" data-view="progress"><span>📈</span><em>Progress</em></a>
+    <a href="#/optional" data-view="optional"><span>🧭</span><em>Optionals</em></a>
+    <a href="#/settings" data-view="settings"><span>⚙️</span><em>Settings</em></a>
+  </nav>
+  <main id="view"><div class="loading">Loading your preparation…</div></main>
+</div>
+<div id="timerbar" class="timerbar" hidden></div>
+<div id="modal" class="modal" hidden><div class="modal-card" id="modal-body"></div></div>
+<div id="toasts"></div>
+<div id="confetti"></div>
+<noscript>Please enable JavaScript to use CSS Prep.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
