@@ -204,9 +204,6 @@ export function viewEvaluate(aid) {
   return `<a href="#/answers" class="back">← My Answers</a><h1>Evaluate answer</h1>
   <section class="card"><span class="pill ${a.source === 'pp' ? 'src-pp' : 'src-ai'}">${SOURCE_LABEL[a.source]}${a.year ? ' · ' + a.year : ''}</span>
     <pre class="qfull">${esc(a.question)}</pre><details><summary class="muted">Show my answer (${a.words} words)</summary><pre class="qfull">${esc(a.text)}</pre></details></section>
-  <section class="card"><h3>🤖 Evaluate with Gemini (free, inside the app)</h3>
-    <p class="muted sm">${ai.ready() ? 'Uses your free Gemini key. Marks are an <b>AI estimate, not official FPSC marking</b>.' : 'Set up your free Gemini key in Settings → AI helper to use this. Or use the options below.'}</p>
-    <div class="row gap"><button class="btn primary" data-act="ev-gemini" data-id="${a.id}" ${ai.ready() ? '' : 'disabled'}>🤖 Evaluate with Gemini</button></div></section>
   <section class="card"><h3>Option 1 — Evaluate with Claude (free, copy & paste)</h3>
     <p class="muted sm">Copies your question, answer and the marking rubric. Paste it into a Claude chat, then paste Claude's reply below. Claude's marks are an <b>AI estimate, not official FPSC marking</b>, and cannot guarantee real exam marks.</p>
     <label class="field">Marks this question carries<input id="ev-out" type="number" min="1" max="100" value="${outOf}"></label>

@@ -8,11 +8,9 @@ import * as MK from './mock.js?v=41';
 import * as RV from './revision.js?v=41';
 import * as EN from './english.js?v=41';
 import * as LBY from './library.js?v=41';
-import * as CHAT from './chat.js?v=41';
 import * as FEED from './feed.js?v=41';
 import * as P from './plan.js?v=41';
 import { MCQS as QB_MCQS } from './qbank.js?v=41';
-import { ai, detectModel } from './ai.js?v=41';
 
 // ======================= state =======================
 // Active subjects = 6 compulsory + finalized optionals (rebuilt when settings change)
@@ -248,8 +246,7 @@ function taskCard(tk, gctx) {
     body = `<div class="tk-sec"><h4>What you need to learn</h4><p>${esc(g.learn)}</p></div>
       ${g.why ? `<div class="tk-sec"><h4>Why it matters</h4><p>${esc(g.why)} <span class="tag off">Official FPSC syllabus</span></p></div>` : ''}
       ${steps ? `<div class="tk-sec"><h4>How to prepare</h4><ol class="tk-steps">${steps}</ol></div>` : ''}
-      <div class="tk-sec"><h4>Resources</h4>${res || '<p class="muted sm">No linked material yet. Link a library file to this topic (My Library → ✎), or ask the Mentor.</p>'}
-        <button class="res" data-act="chat-open">💬 Ask the Mentor to explain this topic</button></div>
+      <div class="tk-sec"><h4>Resources</h4>${res || '<p class="muted sm">No linked material yet. Link a library file to this topic (My Library → ✎).</p>'}</div>
       ${g.practice ? `<div class="tk-sec"><h4>Practice</h4><p>${esc(g.practice)}</p></div>` : ''}
       ${g.done ? `<div class="tk-sec"><h4>Done when</h4><p>${esc(g.done)}</p></div>` : ''}
       <div class="tk-btns">${tk.done ? `<button class="btn" data-act="task-more" data-id="${tk.id}">＋ Add time</button>` : isRun ? '<span class="tag op">Timer running</span>' : `<button class="btn p" data-act="task-start" data-id="${tk.id}">▶ Start study</button>`}
@@ -413,7 +410,6 @@ views.english = () => `<div class="wrap"><h1>English Lab</h1><p class="sub">Gram
   <a class="mini link" href="#/vocab">🔤 Vocabulary — my words and daily practice →</a>
   <a class="mini link" href="#/written">✍️ Writing practice — précis, comprehension, essays →</a>
   <a class="mini link" href="#/mcq">✅ Grammar MCQs (Précis & Composition) →</a>
-  <button class="mini link" data-act="chat-open">💬 Ask the Mentor: translate, explain grammar, check a sentence →</button>
   <p class="muted sm">Coming in Stage 4: a step-by-step grammar course (parts of speech → tenses → voice → narration → punctuation), translator and exercises that adapt to your mistakes.</p></div>`;
 views.more = () => `<div class="wrap"><h1>More</h1>
   ${[['library', '📚', 'My Library'], ['resources', '📰', 'Daily Resources'], ['english', '🔤', 'English Lab'], ['revision', '🔁', 'Revision'], ['progress', '📈', 'My Progress'], ['plan', '📅', 'My CSS plan'], ['settings', '⚙️', 'Settings']].map(([r, i, n]) => `<a class="mini link" href="#/${r}">${i} ${n} →</a>`).join('')}</div>`;
@@ -456,12 +452,10 @@ views.settings = () => {
   ${grp('☁️', 'Sync (phone ⇄ laptop)', esc(statusTxt), !cfg ? `<label class="field">Supabase Project URL<input id="c-url" placeholder="https://xxxx.supabase.co"></label><label class="field">Supabase anon public key<input id="c-key"></label><div class="row end"><button class="btn p" data-act="save-sync">Save</button></div>`
     : ss.user ? `<p>Signed in as <b>${esc(ss.user.email)}</b></p><div class="row gap"><button class="btn p" data-act="sync-now">Sync now</button><button class="btn" data-act="sign-out">Sign out</button><button class="btn" data-act="sync-reset">Remove setup</button></div>`
     : `<label class="field">Email<input id="a-email" type="email" autocomplete="email"></label><label class="field">Password<input id="a-pass" type="password" autocomplete="current-password"></label><div class="row gap"><button class="btn p" data-act="sign-in">Sign in</button><button class="btn" data-act="sign-up">Create account</button></div>`)}
-  ${grp('✨', 'AI Mentor (Gemini, free)', ai.ready() ? 'On' : 'Off', `<p class="muted sm">Free tier with your own key. The key stays on this device only. Never turn on billing. Free-tier prompts may be used by Google to improve its products.</p>
-    ${ai.ready() ? `<p>Model: ${esc(ai.model() || 'auto')}</p><div class="row gap"><button class="btn" data-act="ai-test">Test</button><button class="btn" data-act="ai-remove">Remove key</button></div>` : `<label class="field">Gemini API key<input id="ai-key" type="password" autocomplete="off"></label><div class="row end"><button class="btn p" data-act="ai-save">Save key</button></div>`}`)}
   ${grp('💾', 'Backup', '', `<p class="muted sm">Download everything (progress, notes, tests, plans) as one file.</p><div class="row gap"><button class="btn" data-act="export">Download backup</button><label class="btn">Restore backup<input type="file" id="imp" accept=".json" hidden></label></div>`)}
   </div>
   <div class="lbl">ABOUT</div>
-  <div class="setg">${grp('ℹ️', 'About this app', 'v4.2', `<p class="muted sm">CSS Prep v4.2. Syllabus: ${esc(SOURCE)}. ${UNITS.length} topics in ${SUBJECTS.length} subjects.</p><button class="btn danger sm" data-act="reset">Erase all data on this device</button>`)}</div></div>`;
+  <div class="setg">${grp('ℹ️', 'About this app', 'v4.3', `<p class="muted sm">CSS Prep v4.3. Syllabus: ${esc(SOURCE)}. ${UNITS.length} topics in ${SUBJECTS.length} subjects.</p><button class="btn danger sm" data-act="reset">Erase all data on this device</button>`)}</div></div>`;
 };
 
 
@@ -507,7 +501,7 @@ function render() {
   renderTimerBar();
   const imp = $('#imp'); if (imp) imp.onchange = importBackup;
 }
-window.addEventListener('hashchange', () => { render(); const f = document.querySelector('.unit.focus'); f ? f.scrollIntoView({ block: 'center' }) : window.scrollTo(0, 0); CHAT.renderChat(); });
+window.addEventListener('hashchange', () => { render(); const f = document.querySelector('.unit.focus'); f ? f.scrollIntoView({ block: 'center' }) : window.scrollTo(0, 0); });
 
 // ======================= actions =======================
 const findTask = id => S.plans[id.slice(0, 10)]?.tasks.find(t => t.id === id);
@@ -520,7 +514,6 @@ document.addEventListener('click', async e => {
   if (await RV.revisionAction(act, el)) return;
   if (await EN.englishAction(act, el)) return;
   if (await LBY.libraryAction(act, el)) return;
-  if (await CHAT.chatAction(act, el)) return;
   if (await FEED.feedAction(act, el)) return;
   if (act === 'modal-close') return closeModal();
   if (act === 'tk-toggle') { TOPEN.has(id) ? TOPEN.delete(id) : TOPEN.add(id); render(); return; }
@@ -615,9 +608,6 @@ document.addEventListener('click', async e => {
   if (act === 'sign-out') { await Sync.signOut(); render(); }
   if (act === 'sync-now') { await Sync.syncNow(); render(); }
   if (act === 'sync-reset') { if (confirm('Remove sync setup from this device? Your local data stays.')) { Sync.clearConfig(); render(); } }
-  if (act === 'ai-save') { const k = $('#ai-key').value.trim(); if (k.length < 20) return toast('Paste the full key'); ai.setKey(k); try { const m = await detectModel(); toast('Gemini connected ✓ (' + m + ')'); } catch (err) { toast('⚠ ' + err.message); } render(); }
-  if (act === 'ai-test') { try { const m = await detectModel(); toast('Gemini works ✓ (' + m + ')'); } catch (err) { toast('⚠ ' + err.message); } render(); }
-  if (act === 'ai-remove') { if (confirm('Remove the Gemini key from this device?')) { ai.setKey(''); render(); } }
   if (act === 'export') exportBackup();
   if (act === 'reset') {
     if (prompt('This erases ALL data on this device (cloud copy is not touched). Type ERASE to confirm.') !== 'ERASE') return;
@@ -688,7 +678,7 @@ async function importBackup(e) {
         if (!cur || (r._u || 0) > (cur._u || 0)) await db.putRaw(s, { ...r, _dirty: 1 });
       }
     }
-    await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await LBY.loadLibrary(); await FEED.loadFeed(); await CHAT.loadChats(); await ensureSetup(); render(); toast('Backup restored ✓'); Sync.scheduleSync();
+    await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await LBY.loadLibrary(); await FEED.loadFeed(); await ensureSetup(); render(); toast('Backup restored ✓'); Sync.scheduleSync();
   } catch (err) { toast('⚠ ' + err.message); }
 }
 
@@ -699,23 +689,22 @@ async function boot() {
     addDays: L.addDays, pageContext: () => pageContext(), libItems: () => LBY.LB.items,
     logSession: async ({ minutes, kind, subject, title }) => { const r = await db.put('sessions', { id: uid(), date: today(), minutes, subject, unitId: null, kind, taskId: null, title }); S.sessions.push(r); },
     logRevision: id => { const u = UNIT[id]; openFinishDialog({ taskId: null, unitId: u.id, subject: u.subject, kind: 'revision', title: 'Revise: ' + u.title }, 30, false); } };
-  PR.initPractice(ctx); MK.initMock(ctx); RV.initRevision(ctx); EN.initEnglish(ctx); LBY.initLibrary(ctx); CHAT.initChat(ctx); FEED.initFeed(ctx);
+  PR.initPractice(ctx); MK.initMock(ctx); RV.initRevision(ctx); EN.initEnglish(ctx); LBY.initLibrary(ctx); FEED.initFeed(ctx);
   await loadAll();
   await PR.loadPractice();
   await EN.loadEnglish();
   await LBY.loadLibrary();
   await FEED.loadFeed();
-  await CHAT.loadChats();
+ 
   await RV.applyTestResults();
   await ensureSetup();
   render();
   requestPersistence();
-  CHAT.mountChat();
   Sync.syncState.listeners.add(st => {
     const el = $('#sync-dot'); if (el) { el.className = 'sync-dot ' + st.status; el.title = 'Sync: ' + st.status; }
     const s2 = $('#sync-status'); if (s2 && route().name === 'settings') render();
   });
-  window.addEventListener('synced', async () => { await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await LBY.loadLibrary(); await FEED.loadFeed(); await CHAT.loadChats(); await RV.applyTestResults(); await ensureSetup(); if (!$('#modal').hidden || ['write', 'mcq', 'mock', 'evaluate', 'vocab', 'news', 'feed'].includes(route().name)) return; render(); });
+  window.addEventListener('synced', async () => { await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await LBY.loadLibrary(); await FEED.loadFeed(); await RV.applyTestResults(); await ensureSetup(); if (!$('#modal').hidden || ['write', 'mcq', 'mock', 'evaluate', 'vocab', 'news', 'feed'].includes(route().name)) return; render(); });
   Sync.initSync();
   // New day while the app stays open
   let lastDay = today();

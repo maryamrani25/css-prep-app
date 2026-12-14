@@ -26,9 +26,7 @@ export function viewVocab() {
     <div class="card stat"><b>${due.length}</b><span>Due for revision today</span><em>spaced: 1 → 3 → 7 → 21 → 45 days</em></div></section>
   ${due.length ? `<a class="btn primary" href="#/vocabpractice">▶ Practice ${due.length} due word(s)</a>` : ''}
   <section class="card"><h3>Add a word</h3>
-    <div class="row gap"><input id="v-word" placeholder="English word, e.g. ameliorate" value="${esc(d.word || '')}" style="flex:1;min-width:180px">
-      <button class="btn ghost" data-act="v-ai">🤖 Fill with Gemini</button></div>
-    ${ai.ready() ? '' : '<p class="muted sm">Gemini is optional — set up your free key in Settings → AI helper, or type the details yourself.</p>'}
+    <div class="row gap"><input id="v-word" placeholder="English word, e.g. ameliorate" value="${esc(d.word || '')}" style="flex:1;min-width:180px"></div>
     <div class="hours">
       <label class="field">Simple English meaning<input id="v-meaning" value="${esc(d.meaning || '')}"></label>
       <label class="field">Roman Urdu meaning<input id="v-urdu" value="${esc(d.urdu || '')}"></label>

@@ -107,7 +107,7 @@ export function guide(task, unit, subject, ctx) {
   const pq = ctx.pastQs(unit.topicId);
   g.why = `Official FPSC syllabus — ${unit.ref}. About ${unit.weight.toFixed(1)} of ${subject.marks} marks by syllabus share${pq.length ? `; linked to ${pq.length} past-paper question(s) (CSPs compilation, auto-linked)` : ''}.`;
   let steps = tpl.steps;
-  if (s === 'ESSAY') { const skill = ESSAY_LADDER[ctx.essaySessions % ESSAY_LADDER.length]; g.learn = `Essay skill of the day: ${skill}. (${unit.title})`; steps = [[`Learn: ${skill} — read the guide, then ask the Mentor for an example`, .25], ...tpl.steps.slice(1)]; }
+  if (s === 'ESSAY') { const skill = ESSAY_LADDER[ctx.essaySessions % ESSAY_LADDER.length]; g.learn = `Essay skill of the day: ${skill}. (${unit.title})`; steps = [[`Learn: ${skill} — read the guide and one model example`, .25], ...tpl.steps.slice(1)]; }
   g.steps = splitSteps(steps, min);
   if (task.revise) g.steps.unshift({ t: `Revision first: ${task.revise.title}`, m: 20, rev: task.revise.id });
   g.resources = [
@@ -115,7 +115,7 @@ export function guide(task, unit, subject, ctx) {
     ...pq.slice(0, 3).map(q => ({ kind: 'pp', label: q.label, id: q.id })),
   ];
   const n = ctx.mcqCount(unit.topicId);
-  g.practice = n ? `Topic test: ${Math.min(10, n)} MCQs` : (pq.length ? `Outline one past-paper question` : 'Write a short answer outline (ask the Mentor for a question)');
+  g.practice = n ? `Topic test: ${Math.min(10, n)} MCQs` : (pq.length ? `Outline one past-paper question` : 'Write a short answer outline on this topic');
   return g;
 }
 

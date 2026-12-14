@@ -161,7 +161,7 @@ function viewMcqRun(run) {
     <h3 class="qtext">${esc(q.q)}</h3>
     <div class="mcq-opts">${opts}</div>
     ${a != null ? `<div class="explain ${a === q.ans ? 'ok' : 'bad'}"><b>${a === q.ans ? '✓ Correct' : '✗ Not correct — answer: ' + 'ABCD'[q.ans]}</b><p>${esc(q.exp)}</p>${q.wrong ? `<p class="muted sm"><b>Why the others are wrong:</b> ${esc(q.wrong)}</p>` : ''}
-      ${(() => { const c = localStorage.getItem('css-ai-exp-' + q.id); return c ? `<div class="aibox"><span class="pill src-ai">🤖 Detailed explanation by Gemini (AI-generated)</span><pre class="qfull">${esc(c)}</pre></div>` : `<button class="btn ghost sm" data-act="mcq-ai" data-id="${q.id}">🤖 Explain in detail (Gemini)</button>`; })()}</div>` : ''}
+      ${(() => { const c = localStorage.getItem('css-ai-exp-' + q.id); return c ? `<div class="aibox"><span class="pill src-ai">🤖 Detailed explanation by Gemini (AI-generated)</span><pre class="qfull">${esc(c)}</pre></div>` : ``; })()}</div>` : ''}
   </section>
   <div class="row between">
     <button class="btn ghost" data-act="mcq-nav" data-d="-1" ${run.i === 0 ? 'disabled' : ''}>← Previous</button>
