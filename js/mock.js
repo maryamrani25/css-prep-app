@@ -3,8 +3,9 @@
 // verified from official material, so nothing here claims to be the official format.
 // Evaluation is free: a self-assessment rubric, plus "Copy for Claude evaluation"
 // (the user pastes it into a Claude chat). No paid AI API is used.
-import { MCQS, WRITTEN } from './qbank.js?v=2m4';
-import { P, SOURCE_LABEL, loadPractice } from './practice.js?v=2m4';
+import { MCQS, WRITTEN } from './qbank.js?v=2m5';
+import { askAI, ai, AI_RULES } from './ai.js?v=2m5';
+import { P, SOURCE_LABEL, loadPractice } from './practice.js?v=2m5';
 
 let C = null;
 export function initMock(ctx) { C = ctx; }
@@ -189,20 +190,24 @@ export function viewMockResult(id) {
 function evalSummary(a) {
   const e = (a.evals || []).slice(-1)[0];
   if (!e) return '<span class="muted">not evaluated yet</span>';
-  return `${e.kind === 'self' ? 'Self-assessed' : 'AI-estimated (Claude)'}: <b>${e.marks}/${e.outOf}</b>`;
+  return `${EVAL_LABEL[e.kind]}: <b>${e.marks}/${e.outOf}</b>`;
 }
 
 // ---------- evaluation ----------
+export const EVAL_LABEL = { self: 'Self-assessed', claude: 'AI-estimated (Claude)', gemini: 'AI-estimated (Gemini)' };
 export function viewEvaluate(aid) {
   const { esc } = C;
   const a = P.answers.find(x => x.id === aid);
   if (!a) return '<p class="muted">Answer not found.</p>';
   const outOf = guessMarks(a);
-  const prev = (a.evals || []).map(e => `<div class="review"><div class="sm"><span class="pill ${e.kind === 'self' ? '' : 'src-ai'}">${e.kind === 'self' ? 'Self-assessed' : 'AI-estimated marks (Claude) — not official FPSC marks'}</span> <b>${e.marks}/${e.outOf}</b> <span class="muted">${e.date}</span></div>${e.notes ? `<pre class="qfull">${esc(e.notes)}</pre>` : ''}</div>`).join('');
+  const prev = (a.evals || []).map(e => `<div class="review"><div class="sm"><span class="pill ${e.kind === 'self' ? '' : 'src-ai'}">${e.kind === 'self' ? 'Self-assessed' : EVAL_LABEL[e.kind] + ' marks — not official FPSC marks'}</span> <b>${e.marks}/${e.outOf}</b> <span class="muted">${e.date}</span></div>${e.notes ? `<pre class="qfull">${esc(e.notes)}</pre>` : ''}</div>`).join('');
   return `<a href="#/answers" class="back">← My Answers</a><h1>Evaluate answer</h1>
   <section class="card"><span class="pill ${a.source === 'pp' ? 'src-pp' : 'src-ai'}">${SOURCE_LABEL[a.source]}${a.year ? ' · ' + a.year : ''}</span>
     <pre class="qfull">${esc(a.question)}</pre><details><summary class="muted">Show my answer (${a.words} words)</summary><pre class="qfull">${esc(a.text)}</pre></details></section>
-  <section class="card"><h3>Option 1 — Evaluate with Claude (free)</h3>
+  <section class="card"><h3>🤖 Evaluate with Gemini (free, inside the app)</h3>
+    <p class="muted sm">${ai.ready() ? 'Uses your free Gemini key. Marks are an <b>AI estimate, not official FPSC marking</b>.' : 'Set up your free Gemini key in Settings → AI helper to use this. Or use the options below.'}</p>
+    <div class="row gap"><button class="btn primary" data-act="ev-gemini" data-id="${a.id}" ${ai.ready() ? '' : 'disabled'}>🤖 Evaluate with Gemini</button></div></section>
+  <section class="card"><h3>Option 1 — Evaluate with Claude (free, copy & paste)</h3>
     <p class="muted sm">Copies your question, answer and the marking rubric. Paste it into a Claude chat, then paste Claude's reply below. Claude's marks are an <b>AI estimate, not official FPSC marking</b>, and cannot guarantee real exam marks.</p>
     <label class="field">Marks this question carries<input id="ev-out" type="number" min="1" max="100" value="${outOf}"></label>
     <div class="row gap"><button class="btn primary" data-act="ev-copy" data-id="${a.id}">📋 Copy for Claude evaluation</button></div>
@@ -300,6 +305,32 @@ export async function mockAction(act, el) {
     try { await navigator.clipboard.writeText(txt); C.toast('Copied ✓ — paste it into a Claude chat'); }
     catch { C.modal(`<h3>Copy this text</h3><textarea rows="14" readonly>${C.esc(txt)}</textarea><div class="row end"><button class="btn primary" data-act="modal-close">Close</button></div>`); }
     return true;
+  }
+  if (act === 'ev-gemini') {
+    const a = P.answers.find(x => x.id === el.dataset.id);
+    const outOf = +$('#ev-out').value || guessMarks(a);
+    el.disabled = true; el.textContent = '🤖 Gemini is reading your answer…';
+    try {
+      const r = await askAI(`${AI_RULES}
+You are a strict but fair CSS examiner. Evaluate the answer below. If the answer is too short or the question unclear to judge reliably, set "reliable": false and explain in "note".
+QUESTION (${a.source === 'pp' ? 'past paper' : 'practice question'}, ${outOf} marks):
+${a.question}
+ANSWER (${a.words} words):
+${a.text}
+Criteria and weights (out of 100): ${RUBRIC.map(([k, l, w]) => `${k}=${l} (${w})`).join('; ')}.
+Return JSON: {"reliable": boolean, "note": string, "criteria": {${RUBRIC.map(([k]) => `"${k}": number`).join(', ')}}, "marks": number out of ${outOf}, "strengths": [strings], "weaknesses": [strings], "missing_points": [strings], "suggestions": [strings, include grammar/vocabulary corrections], "improved_outline": string, "roman_urdu_tip": string}.`, { json: true, temperature: 0.2 });
+      const crit = r.criteria || {};
+      const notes = [r.reliable === false ? '⚠ Gemini says this evaluation may not be reliable: ' + (r.note || '') : (r.note || ''),
+        '\nSTRENGTHS:\n- ' + (r.strengths || []).join('\n- '), '\nWEAKNESSES:\n- ' + (r.weaknesses || []).join('\n- '),
+        '\nMISSING POINTS:\n- ' + (r.missing_points || []).join('\n- '), '\nSUGGESTIONS:\n- ' + (r.suggestions || []).join('\n- '),
+        '\nIMPROVED OUTLINE:\n' + (r.improved_outline || ''), r.roman_urdu_tip ? '\nROMAN URDU TIP: ' + r.roman_urdu_tip : '',
+        '\nCRITERIA: ' + RUBRIC.map(([k, l, w]) => `${l} ${crit[k] ?? '?'}/${w}`).join(', ')].join('\n').trim();
+      const ev = { kind: 'gemini', marks: Math.min(outOf, Math.max(0, Math.round((+r.marks || 0) * 2) / 2)), outOf, criteria: crit, reliable: r.reliable !== false, notes, date: C.today() };
+      a.evals = [...(a.evals || []), ev];
+      const saved = await db.put('answers', a); P.answers = P.answers.map(x => (x.id === saved.id ? saved : x));
+      C.Sync.scheduleSync(); C.toast('Gemini evaluation saved ✓');
+    } catch (e) { C.toast('⚠ ' + e.message); }
+    C.render(); return true;
   }
   if (act === 'ev-save-claude' || act === 'ev-save-self') {
     const a = P.answers.find(x => x.id === el.dataset.id);

@@ -1,6 +1,7 @@
 // Stage 2 · M2 — Practice: MCQs, written answers, past papers.
 // Every question shows its source label. AI questions are never shown as past papers.
-import { MCQS, WRITTEN, BANK_VERSION } from './qbank.js?v=2m4';
+import { MCQS, WRITTEN, BANK_VERSION } from './qbank.js?v=2m5';
+import { askAI, ai, AI_RULES } from './ai.js?v=2m5';
 
 let C = null; // context from app.js: { S, db, $, esc, uid, toast, modal, closeModal, render, Sync, today, UNITS(), SUBJ(), SUBJECTS() }
 export const P = { attempts: [], answers: [], papers: [], bookmarks: {}, practice: [], mocksAll: [] };
@@ -73,6 +74,8 @@ export function viewPractice() {
     <a class="card hub" href="#/mock"><div class="hub-i">⏱️</div><h3>Mock Exams</h3><p class="muted sm">Timed MCQ and written mocks · countdown · mark for review · auto-save</p></a>
     <a class="card hub" href="#/revision"><div class="hub-i">🔁</div><h3>Revision Center</h3><p class="muted sm">Today's and overdue revisions · weak topics · mistakes · history</p></a>
     <a class="card hub" href="#/analytics"><div class="hub-i">📊</div><h3>Analytics</h3><p class="muted sm">Accuracy by subject and topic · strongest/weakest · trends</p></a>
+    <a class="card hub" href="#/vocab"><div class="hub-i">🔤</div><h3>Vocabulary</h3><p class="muted sm">Save words with meaning, Roman Urdu, synonyms · daily spaced practice</p></a>
+    <a class="card hub" href="#/news"><div class="hub-i">📰</div><h3>Newspaper Log</h3><p class="muted sm">Facts, summary and arguments from what you read · linked to syllabus</p></a>
     <a class="card hub" href="#/answers"><div class="hub-i">🗂️</div><h3>My Answers</h3><p class="muted sm">All drafts and submitted written answers</p></a>
   </div>
   <section class="card"><h3>My recent results</h3>${recent || '<p class="muted sm">No practice sessions yet.</p>'}</section>
@@ -149,7 +152,8 @@ function viewMcqRun(run) {
     <div class="muted sm" style="margin:.5rem 0">${esc(ti.title)} · ${DIFF[q.diff]}<br>Syllabus: ${esc(ti.ref)}</div>
     <h3 class="qtext">${esc(q.q)}</h3>
     <div class="mcq-opts">${opts}</div>
-    ${a != null ? `<div class="explain ${a === q.ans ? 'ok' : 'bad'}"><b>${a === q.ans ? '✓ Correct' : '✗ Not correct — answer: ' + 'ABCD'[q.ans]}</b><p>${esc(q.exp)}</p>${q.wrong ? `<p class="muted sm"><b>Why the others are wrong:</b> ${esc(q.wrong)}</p>` : ''}</div>` : ''}
+    ${a != null ? `<div class="explain ${a === q.ans ? 'ok' : 'bad'}"><b>${a === q.ans ? '✓ Correct' : '✗ Not correct — answer: ' + 'ABCD'[q.ans]}</b><p>${esc(q.exp)}</p>${q.wrong ? `<p class="muted sm"><b>Why the others are wrong:</b> ${esc(q.wrong)}</p>` : ''}
+      ${(() => { const c = localStorage.getItem('css-ai-exp-' + q.id); return c ? `<div class="aibox"><span class="pill src-ai">🤖 Detailed explanation by Gemini (AI-generated)</span><pre class="qfull">${esc(c)}</pre></div>` : `<button class="btn ghost sm" data-act="mcq-ai" data-id="${q.id}">🤖 Explain in detail (Gemini)</button>`; })()}</div>` : ''}
   </section>
   <div class="row between">
     <button class="btn ghost" data-act="mcq-nav" data-d="-1" ${run.i === 0 ? 'disabled' : ''}>← Previous</button>
@@ -356,6 +360,20 @@ export async function practiceAction(act, el) {
     await db.put('bookmarks', { id, on });
     if (on) P.bookmarks[id] = true; else delete P.bookmarks[id];
     C.Sync.scheduleSync(); C.render(); return true;
+  }
+  if (act === 'mcq-ai') {
+    const q = MCQS.find(x => x.id === el.dataset.id);
+    el.disabled = true; el.textContent = '🤖 Asking Gemini…';
+    try {
+      const txt = await askAI(`${AI_RULES}
+Explain this multiple-choice question in detail for a CSS student.
+Question: ${q.q}
+Options: ${q.opts.map((o, i) => 'ABCD'[i] + ') ' + o).join('; ')}
+Correct answer: ${'ABCD'[q.ans]}) ${q.opts[q.ans]}
+Give: 1) why the correct answer is right (the concept, simply), 2) why EACH other option is wrong, 3) a memory tip, 4) one related fact that is often asked, 5) a 1–2 line Roman Urdu summary. If you believe the marked answer is wrong, say so clearly. Plain text, short headings, no markdown tables.`);
+      localStorage.setItem('css-ai-exp-' + q.id, txt);
+    } catch (e) { C.toast('⚠ ' + e.message); }
+    C.render(); return true;
   }
   if (act === 'write') { location.hash = '#/write/' + el.dataset.id; return true; }
   if (act === 'ans-save') { await saveAnswer(el.dataset.id, false); return true; }

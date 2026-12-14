@@ -7,9 +7,9 @@
 //    pushed to the front of revision (revision due today).
 //  • "Mastered" only when the last N tests (Settings) are ALL ≥ mastery score.
 //  • Units never studied are not changed by tests; time spent never creates mastery.
-import { MCQS } from './qbank.js?v=2m4';
-import { P } from './practice.js?v=2m4';
-import * as L from './logic.js?v=2m4';
+import { MCQS } from './qbank.js?v=2m5';
+import { P } from './practice.js?v=2m5';
+import * as L from './logic.js?v=2m5';
 
 let C = null;
 export function initRevision(ctx) { C = ctx; }
@@ -28,9 +28,9 @@ export function topicTests() {
   for (const s of Object.values(sess)) if (s.n >= MIN_Q) (by[s.topic] ||= []).push({ ts: s.ts, date: s.date, pct: Math.round(s.right / s.n * 100), n: s.n, kind: s.kind });
   for (const a of P.answers) {
     if (!a.topic) continue;
-    for (const e of a.evals || []) {
+    for (const e of (a.evals || []).filter(x => x.reliable !== false)) {
       const ts = Date.parse(e.date + 'T12:00:00') || a._u || 0;
-      (by[a.topic] ||= []).push({ ts: Math.max(ts, a._u || 0), date: e.date, pct: Math.round(e.marks / e.outOf * 100), n: 1, kind: e.kind === 'self' ? 'Written (self-assessed)' : 'Written (AI-estimated)' });
+      (by[a.topic] ||= []).push({ ts: Math.max(ts, a._u || 0), date: e.date, pct: Math.round(e.marks / e.outOf * 100), n: 1, kind: e.kind === 'self' ? 'Written (self-assessed)' : 'Written (AI-estimated, ' + e.kind + ')' });
     }
   }
   for (const t in by) by[t].sort((x, y) => x.ts - y.ts);

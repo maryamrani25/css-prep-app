@@ -188,3 +188,8 @@ button[disabled]{opacity:.45;cursor:default}
 .tbl th{color:var(--muted);font-weight:600}
 .revchip{display:block;margin:10px 0}
 .st-mastered{background:#3b2f0b;color:#fde68a}
+/* ---------- Stage 2 (M5) ---------- */
+.aibox{margin-top:10px}
+.vw{display:flex;gap:10px;padding:10px 0;border-top:1px dashed var(--line)}
+.flash{text-align:center;padding:28px}.flash .fw{font-size:2rem;font-weight:800}
+.flash details{text-align:left;margin-top:14px}
