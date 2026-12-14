@@ -1,7 +1,7 @@
 // Service worker: makes the app open and work with no internet.
 // When you publish a new version, change VERSION so phones fetch the update.
 // Only old app-shell caches are removed; the library's device copies are kept.
-const VERSION = 'css-prep-v4.3.0';
+const VERSION = 'css-prep-v4.4.0';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/app.js?v=41', './js/data.js?v=41', './js/db.js?v=41', './js/logic.js?v=41', './js/sync.js?v=41', './js/practice.js?v=41', './js/qbank.js?v=41', './js/mock.js?v=41', './js/revision.js?v=41', './js/english.js?v=41', './js/ai.js?v=41', './js/library.js?v=41', './js/chat.js?v=41', './js/feed.js?v=41', './js/plan.js?v=41', './js/groups.js?v=41',

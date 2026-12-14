@@ -1,7 +1,6 @@
 // Stage 2 · M5 — Vocabulary (spaced repetition) and Newspaper / Current-affairs log.
 // Vocabulary and newspaper time are separate from compulsory-subject targets
 // (newspaper counts toward Current Affairs only if enabled in Settings).
-import { askAI, ai, AI_RULES } from './ai.js?v=41';
 
 let C = null;
 export function initEnglish(ctx) { C = ctx; }
@@ -12,6 +11,7 @@ export async function loadEnglish() {
 }
 const GAPS = [1, 3, 7, 21, 45];
 let VQ = '', NQ = '', draft = null;
+let WQ = '', WP = '', WSORT = 'date', WEDIT = null;
 
 // ---------------- Vocabulary ----------------
 export function viewVocab() {
@@ -35,7 +35,6 @@ export function viewVocab() {
       <label class="field">Antonyms (comma separated)<input id="v-ant" value="${esc((d.antonyms || []).join(', '))}"></label>
       <label class="field">Context of use<input id="v-ctx" value="${esc(d.context || '')}" placeholder="formal / essays / newspapers…"></label></div>
     <label class="field">Example sentence<input id="v-ex" value="${esc(d.example || '')}"></label>
-    ${d.source === 'gemini' ? '<p class="muted sm">🤖 Filled by Gemini (AI-generated) — check before saving.</p>' : ''}
     <div class="row end"><button class="btn ghost" data-act="v-clear">Clear</button><button class="btn primary" data-act="v-save">Save word</button></div></section>
   <section class="card"><div class="row between"><h3>My words</h3><input id="v-q" placeholder="Search…" value="${esc(VQ)}" style="width:200px"></div>
     ${list.map(v => `<div class="vw"><div class="grow"><b>${esc(v.word)}</b> <span class="muted sm">${esc(v.pos || '')}</span> ${v.source === 'gemini' ? '<span class="pill src-ai">🤖 AI-filled</span>' : ''}
@@ -68,6 +67,57 @@ export function viewVocabPractice() {
       ${v.synonyms?.length ? `<p class="sm">Synonyms: ${esc(v.synonyms.join(', '))}</p>` : ''}${v.antonyms?.length ? `<p class="sm">Antonyms: ${esc(v.antonyms.join(', '))}</p>` : ''}
       ${v.example ? `<p class="sm">“${esc(v.example)}”</p>` : ''}
       <div class="row gap" style="margin-top:10px"><button class="btn danger" data-act="v-review" data-id="${v.id}" data-ok="0">✗ I forgot</button><button class="btn primary" data-act="v-review" data-id="${v.id}" data-ok="1">✓ I knew it</button></div></details></section>`;
+}
+
+// ---------------- Newspaper word notebook ----------------
+// Words met while reading the newspaper, saved in the same "vocab" store
+// (so they also get spaced revision) with the paper, date and article.
+export function viewWords() {
+  const { esc } = C, t = C.today();
+  const e = WEDIT ? E.vocab.find(v => v.id === WEDIT) || {} : {};
+  const last = E.vocab.filter(v => v.paper).sort((a, b) => (b.newsDate || '').localeCompare(a.newsDate || ''))[0] || {};
+  const papers = [...new Set(E.vocab.map(v => v.paper).filter(Boolean))].sort();
+  const q = WQ.toLowerCase();
+  const list = E.vocab.filter(v => (!WP || v.paper === WP) && (!q || [v.word, v.meaning, v.urdu, (v.synonyms || []).join(' '), (v.antonyms || []).join(' '), v.article, v.example, v.paperSentence].join(' ').toLowerCase().includes(q)));
+  const day = v => v.newsDate || v.learned || '';
+  let body;
+  if (WSORT === 'az') body = list.sort((a, b) => a.word.localeCompare(b.word)).map(card).join('');
+  else {
+    const by = {}; for (const v of list) (by[day(v)] ||= []).push(v);
+    body = Object.keys(by).sort().reverse().map(d => `<div class="lbl">${d ? C.parse(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : 'No date'} <span class="muted sm">· ${by[d].length} word(s)</span></div>${by[d].sort((a, b) => a.word.localeCompare(b.word)).map(card).join('')}`).join('');
+  }
+  function card(v) {
+    return `<div class="vw"><div class="grow"><b>${esc(v.word)}</b> <span class="muted sm">${esc(v.pos || '')}</span>
+      <div>${esc(v.meaning)}${v.urdu ? ` · <i>${esc(v.urdu)}</i>` : ''}</div>
+      ${v.synonyms?.length ? `<div class="sm"><b>Synonyms:</b> ${esc(v.synonyms.join(', '))}</div>` : ''}${v.antonyms?.length ? `<div class="sm"><b>Antonyms:</b> ${esc(v.antonyms.join(', '))}</div>` : ''}
+      ${v.paperSentence ? `<div class="sm">📰 “${esc(v.paperSentence)}”</div>` : ''}${v.example ? `<div class="sm">✍️ “${esc(v.example)}”</div>` : ''}
+      <div class="muted sm">${v.paper ? esc(v.paper) + ' · ' : ''}${v.article ? (v.link ? `<a href="${esc(v.link)}" target="_blank" rel="noopener">${esc(v.article)}</a>` : esc(v.article)) : (v.link ? `<a href="${esc(v.link)}" target="_blank" rel="noopener">article link</a>` : '')}</div></div>
+      <div class="row gap"><button class="btn ghost sm" data-act="w-edit" data-id="${v.id}" title="Edit">✎</button><button class="btn ghost sm" data-act="v-del" data-id="${v.id}" title="Delete word">🗑</button></div></div>`;
+  }
+  const todayN = E.vocab.filter(v => day(v) === t).length;
+  const f = (id, label, val, ph = '', type = 'text') => `<label class="field">${label}<input id="${id}" type="${type}" value="${esc(val || '')}" placeholder="${esc(ph)}"></label>`;
+  return `<a href="#/english" class="back">← English Lab</a><h1>📓 Newspaper word notebook</h1>
+  <p class="sub">Write difficult words from today's newspaper. Each word is saved as a note and also comes back for revision (1 → 3 → 7 → 21 → 45 days). ${todayN} word(s) added today.</p>
+  <section class="card"><h3>${WEDIT ? 'Edit word' : 'Add a word'}</h3>
+    <div class="hours">${f('w-date', 'Newspaper date', e.newsDate || t, '', 'date')}${f('w-paper', 'Newspaper', e.paper ?? last.paper, 'Dawn, The News, Express Tribune…')}
+      ${f('w-art', 'Article headline', e.article ?? (WEDIT ? '' : last.newsDate === t ? last.article : ''), 'optional')}${f('w-link', 'Article link', e.link ?? (WEDIT ? '' : last.newsDate === t ? last.link : ''), 'https://… (optional)', 'url')}</div>
+    <div class="hours">${f('w-word', 'Difficult word', e.word, 'e.g. ameliorate')}${f('w-pos', 'Part of speech', e.pos, 'noun / verb / adjective…')}
+      ${f('w-mean', 'Meaning (simple English)', e.meaning)}${f('w-urdu', 'Meaning in Urdu / Roman Urdu', e.urdu)}
+      ${f('w-syn', 'Synonyms (comma separated)', (e.synonyms || []).join(', '))}${f('w-ant', 'Antonyms (comma separated)', (e.antonyms || []).join(', '))}</div>
+    ${f('w-psent', 'Sentence from the newspaper', e.paperSentence, 'copy the line where you found the word (optional)')}
+    ${f('w-ex', 'My own sentence', e.example, 'use the word in your own sentence')}
+    <div class="row end">${WEDIT ? '<button class="btn ghost" data-act="w-cancel">Cancel</button>' : ''}<button class="btn primary" data-act="w-save">${WEDIT ? 'Save changes' : 'Save word'}</button></div></section>
+  <section class="card"><div class="row between" style="flex-wrap:wrap;gap:8px"><h3>My notebook <span class="muted sm">${list.length} of ${E.vocab.length}</span></h3>
+    <div class="row gap" style="flex-wrap:wrap"><input id="w-q" placeholder="Search words, meanings…" value="${esc(WQ)}" style="width:190px">
+      <select id="w-p" style="width:auto"><option value="">All newspapers</option>${papers.map(p => `<option ${p === WP ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
+      <select id="w-s" style="width:auto"><option value="date" ${WSORT === 'date' ? 'selected' : ''}>By date</option><option value="az" ${WSORT === 'az' ? 'selected' : ''}>A–Z</option></select></div></div>
+    ${body || '<p class="muted sm">No words yet. Add your first word from today\'s newspaper.</p>'}</section>`;
+}
+export function wireWords() {
+  const q = document.getElementById('w-q'); if (!q) return;
+  q.oninput = e => { WQ = e.target.value; const pos = e.target.selectionStart; C.render(); const n = document.getElementById('w-q'); n.focus(); n.setSelectionRange(pos, pos); };
+  document.getElementById('w-p').onchange = e => { WP = e.target.value; C.render(); };
+  document.getElementById('w-s').onchange = e => { WSORT = e.target.value; C.render(); };
 }
 
 // ---------------- Newspaper ----------------
@@ -109,25 +159,33 @@ export function wireNews() {
 // ---------------- actions ----------------
 export async function englishAction(act, el) {
   const { db, toast } = C;
-  if (act === 'v-ai') {
-    const f = readForm(); if (!f.word) { toast('Type a word first'); return true; }
-    el.disabled = true; el.textContent = '🤖 Asking Gemini…';
-    try {
-      const r = await askAI(`${AI_RULES}
-Give dictionary details for the English word "${f.word}" as used in formal English (essays, newspapers, CSS exams).
-Return JSON: {"word": string, "meaning": simple English meaning (one sentence), "urdu": meaning in Roman Urdu (Urdu words in Latin letters, short), "pos": part of speech, "synonyms": [3-5 words], "antonyms": [2-4 words or empty], "example": one natural example sentence, "context": where it is typically used}.
-If "${f.word}" is not a real English word, return {"error": "not a word"}.`, { json: true });
-      if (r.error) { toast('Gemini: this does not look like an English word'); }
-      else { draft = { ...f, ...r, word: f.word, source: 'gemini' }; toast('Filled by Gemini — please check'); }
-    } catch (e) { toast('⚠ ' + e.message); }
-    C.render(); return true;
+  if (act === 'w-edit') { WEDIT = el.dataset.id; C.render(); window.scrollTo(0, 0); return true; }
+  if (act === 'w-cancel') { WEDIT = null; C.render(); return true; }
+  if (act === 'w-save') {
+    const g = id => document.getElementById(id)?.value.trim() || '';
+    const arr = x => x.split(',').map(y => y.trim()).filter(Boolean);
+    const f = { word: g('w-word'), pos: g('w-pos'), meaning: g('w-mean'), urdu: g('w-urdu'), synonyms: arr(g('w-syn')), antonyms: arr(g('w-ant')),
+      example: g('w-ex'), paperSentence: g('w-psent'), newsDate: g('w-date') || C.today(), paper: g('w-paper'), article: g('w-art'), link: g('w-link') };
+    if (!f.word || !f.meaning) { toast('Word and meaning are required'); return true; }
+    if (f.link && !/^https?:\/\//i.test(f.link)) { toast('The link must start with https://'); return true; }
+    if (WEDIT) {
+      const old = E.vocab.find(x => x.id === WEDIT);
+      if (E.vocab.some(v => v.id !== WEDIT && v.word.toLowerCase() === f.word.toLowerCase())) { toast('Another entry already has this word'); return true; }
+      const saved = await db.put('vocab', { ...old, ...f }); E.vocab = E.vocab.map(x => (x.id === saved.id ? saved : x));
+      WEDIT = null; C.Sync.scheduleSync(); toast('Changes saved ✓'); C.render(); return true;
+    }
+    const dup = E.vocab.find(v => v.word.toLowerCase() === f.word.toLowerCase());
+    if (dup) { WEDIT = dup.id; toast('This word is already in your notebook — opened it so you can add to it'); C.render(); window.scrollTo(0, 0); return true; }
+    const v = await db.put('vocab', { id: C.uid(), ...f, source: 'newspaper', learned: C.today(), stage: 0, nextRev: C.addDays(C.today(), 1), history: [] });
+    E.vocab.push(v); C.Sync.scheduleSync(); toast('Word saved ✓');
+    C.render(); setTimeout(() => document.getElementById('w-word')?.focus(), 50); return true;
   }
   if (act === 'v-clear') { draft = null; C.render(); return true; }
   if (act === 'v-save') {
     const f = readForm();
     if (!f.word || !f.meaning) { toast('Word and meaning are required'); return true; }
     if (E.vocab.some(v => v.word.toLowerCase() === f.word.toLowerCase())) { toast('This word is already saved'); return true; }
-    const src = draft?.source === 'gemini' ? 'gemini' : 'manual';
+    const src = 'manual';
     const v = await db.put('vocab', { id: C.uid(), ...f, source: src, learned: C.today(), stage: 0, nextRev: C.addDays(C.today(), 1), history: [] });
     E.vocab.push(v); draft = null; C.Sync.scheduleSync(); toast('Word saved ✓'); C.render(); return true;
   }

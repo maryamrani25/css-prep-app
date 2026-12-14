@@ -208,6 +208,7 @@ views.evaluate = id => MK.viewEvaluate(id);
 views.revision = () => RV.viewRevision();
 views.analytics = () => RV.viewAnalytics();
 views.vocab = () => EN.viewVocab();
+views.words = () => EN.viewWords();
 views.vocabpractice = () => EN.viewVocabPractice();
 views.news = () => EN.viewNews();
 views.library = () => LBY.viewLibrary();
@@ -236,8 +237,8 @@ function taskCard(tk, gctx) {
   if (!TOPEN.has(tk.id)) return `<div class="tk ${tk.done ? 'done' : ''}">${head}</div>`;
   let body;
   if (tk.kind === 'news' || tk.kind === 'vocab') {
-    body = `<p class="tk-p">${tk.kind === 'news' ? 'Read today\'s items in Daily Resources and write short notes (facts, source, date).' : 'Practise the words that are due, then add new ones from your reading.'}</p>
-      <div class="tk-btns"><a class="btn" href="#/${tk.kind === 'news' ? 'resources' : 'english'}">Open</a>${tk.done ? '' : `<button class="btn p" data-act="task-start" data-id="${tk.id}">▶ Start</button><button class="btn" data-act="task-done" data-id="${tk.id}">✓ Done</button>`}</div>`;
+    body = `<p class="tk-p">${tk.kind === 'news' ? 'Read today\'s items in Daily Resources and write short notes (facts, source, date).' : 'Write difficult words from today\'s newspaper in your word notebook, then practise the words that are due.'}</p>
+      <div class="tk-btns"><a class="btn" href="#/${tk.kind === 'news' ? 'resources' : 'words'}">Open</a>${tk.kind === 'news' ? '<a class="btn" href="#/words">📓 Word notebook</a>' : ''}${tk.done ? '' : `<button class="btn p" data-act="task-start" data-id="${tk.id}">▶ Start</button><button class="btn" data-act="task-done" data-id="${tk.id}">✓ Done</button>`}</div>`;
   } else {
     const g = s ? P.guide(tk, u, s, gctx) : { learn: tk.title, why: '', steps: [], resources: [], practice: '', done: '' };
     const steps = g.steps.map((x, i) => `<li class="${x.brk ? 'brk' : ''}"><label><input type="checkbox" data-act="tk-step" data-id="${tk.id}" data-i="${i}" ${tk.steps?.[i] ? 'checked' : ''}>${esc(x.t)} <span class="muted">(${x.m} min${x.brk ? ', not counted' : ''})</span></label></li>`).join('');
@@ -404,10 +405,11 @@ views.progress = () => {
 
 // ---------- Daily Resources / English Lab / More ----------
 views.resources = () => `<div class="wrap">${FEED.viewFeed().replace('<a href="#/today" class="back">← Today</a><h1>📥 Daily Content Manager</h1>', '<h1>Daily Resources</h1>')}
-  <div class="row gap"><a class="btn" href="#/news">📰 My newspaper notes</a></div>
+  <div class="row gap"><a class="btn" href="#/words">📓 Word notebook</a><a class="btn" href="#/news">📰 My newspaper notes</a></div>
   <p class="muted sm">Coming next (Stage 4): fresh, dated links from Dawn, BBC, Al Jazeera, UN and other trusted sources, picked for today's topics.</p></div>`;
 views.english = () => `<div class="wrap"><h1>English Lab</h1><p class="sub">Grammar, vocabulary and writing from beginner level.</p>
-  <a class="mini link" href="#/vocab">🔤 Vocabulary — my words and daily practice →</a>
+  <a class="mini link" href="#/words">📓 Newspaper word notebook — difficult words, meanings, synonyms →</a>
+  <a class="mini link" href="#/vocab">🔤 Vocabulary — revise saved words →</a>
   <a class="mini link" href="#/written">✍️ Writing practice — précis, comprehension, essays →</a>
   <a class="mini link" href="#/mcq">✅ Grammar MCQs (Précis & Composition) →</a>
   <p class="muted sm">Coming in Stage 4: a step-by-step grammar course (parts of speech → tenses → voice → narration → punctuation), translator and exercises that adapt to your mistakes.</p></div>`;
@@ -455,7 +457,7 @@ views.settings = () => {
   ${grp('💾', 'Backup', '', `<p class="muted sm">Download everything (progress, notes, tests, plans) as one file.</p><div class="row gap"><button class="btn" data-act="export">Download backup</button><label class="btn">Restore backup<input type="file" id="imp" accept=".json" hidden></label></div>`)}
   </div>
   <div class="lbl">ABOUT</div>
-  <div class="setg">${grp('ℹ️', 'About this app', 'v4.3', `<p class="muted sm">CSS Prep v4.3. Syllabus: ${esc(SOURCE)}. ${UNITS.length} topics in ${SUBJECTS.length} subjects.</p><button class="btn danger sm" data-act="reset">Erase all data on this device</button>`)}</div></div>`;
+  <div class="setg">${grp('ℹ️', 'About this app', 'v4.4', `<p class="muted sm">CSS Prep v4.4. Syllabus: ${esc(SOURCE)}. ${UNITS.length} topics in ${SUBJECTS.length} subjects.</p><button class="btn danger sm" data-act="reset">Erase all data on this device</button>`)}</div></div>`;
 };
 
 
@@ -494,10 +496,10 @@ function route() {
 function render() {
   const r = route();
   $('#view').innerHTML = views[r.name](r.arg);
-  const NAVMAP = { group: 'subjects', groups: 'subjects', subject: 'subjects', syllabus: 'subjects', optional: 'subjects', plan: 'progress', analytics: 'progress', vocab: 'english', vocabpractice: 'english', news: 'resources', feed: 'resources' };
+  const NAVMAP = { group: 'subjects', groups: 'subjects', subject: 'subjects', syllabus: 'subjects', optional: 'subjects', plan: 'progress', analytics: 'progress', vocab: 'english', words: 'english', vocabpractice: 'english', news: 'resources', feed: 'resources' };
   const navName = NAVMAP[r.name] || (['library', 'revision', 'resources', 'english', 'progress', 'settings', 'today', 'more'].includes(r.name) ? r.name : PRACTICE_VIEWS.includes(r.name) ? 'practice' : r.name);
   document.querySelectorAll('[data-view]').forEach(a => a.classList.toggle('active', a.dataset.view === navName));
-  PR.wireMcqSetup(); PR.wireWritten(); PR.wireWrite(); PR.wirePapers(); MK.wireMock(); MK.wireEvaluate(); EN.wireVocab(); EN.wireNews(); LBY.wireLibrary(); FEED.wireFeed();
+  PR.wireMcqSetup(); PR.wireWritten(); PR.wireWrite(); PR.wirePapers(); MK.wireMock(); MK.wireEvaluate(); EN.wireVocab(); EN.wireWords(); EN.wireNews(); LBY.wireLibrary(); FEED.wireFeed();
   renderTimerBar();
   const imp = $('#imp'); if (imp) imp.onchange = importBackup;
 }
@@ -686,7 +688,7 @@ async function importBackup(e) {
 async function boot() {
   const ctx = { S, db, $, esc, uid, toast, modal, closeModal, render: () => render(), Sync, today, UNITS: () => UNITS, SUBJ: () => SUBJ, SUBJECTS: () => SUBJECTS, bar,
     startUnitTimer: (id, kind) => { const u = UNIT[id]; startTimer({ taskId: null, unitId: u.id, subject: u.subject, kind, title: (kind === 'revision' ? 'Revise: ' : '') + u.title }); render(); },
-    addDays: L.addDays, pageContext: () => pageContext(), libItems: () => LBY.LB.items,
+    addDays: L.addDays, parse: L.parse, pageContext: () => pageContext(), libItems: () => LBY.LB.items,
     logSession: async ({ minutes, kind, subject, title }) => { const r = await db.put('sessions', { id: uid(), date: today(), minutes, subject, unitId: null, kind, taskId: null, title }); S.sessions.push(r); },
     logRevision: id => { const u = UNIT[id]; openFinishDialog({ taskId: null, unitId: u.id, subject: u.subject, kind: 'revision', title: 'Revise: ' + u.title }, 30, false); } };
   PR.initPractice(ctx); MK.initMock(ctx); RV.initRevision(ctx); EN.initEnglish(ctx); LBY.initLibrary(ctx); FEED.initFeed(ctx);
@@ -704,7 +706,7 @@ async function boot() {
     const el = $('#sync-dot'); if (el) { el.className = 'sync-dot ' + st.status; el.title = 'Sync: ' + st.status; }
     const s2 = $('#sync-status'); if (s2 && route().name === 'settings') render();
   });
-  window.addEventListener('synced', async () => { await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await LBY.loadLibrary(); await FEED.loadFeed(); await RV.applyTestResults(); await ensureSetup(); if (!$('#modal').hidden || ['write', 'mcq', 'mock', 'evaluate', 'vocab', 'news', 'feed'].includes(route().name)) return; render(); });
+  window.addEventListener('synced', async () => { await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await LBY.loadLibrary(); await FEED.loadFeed(); await RV.applyTestResults(); await ensureSetup(); if (!$('#modal').hidden || ['write', 'mcq', 'mock', 'evaluate', 'vocab', 'words', 'news', 'feed'].includes(route().name)) return; render(); });
   Sync.initSync();
   // New day while the app stays open
   let lastDay = today();
