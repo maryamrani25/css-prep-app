@@ -1,0 +1,190 @@
+// Pure logic: dates, daily planner, achievement %, streaks, XP, badges.
+// No UI and no storage here, so it can be tested on its own.
+import { COMPULSORY } from './data.js';
+
+// ---------- dates (local time, YYYY-MM-DD) ----------
+export const ymd = (d = new Date()) => {
+  const z = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+};
+export const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+export const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
+export const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
+export const weekStart = s => { const d = parse(s); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return ymd(d); };
+export const monthStart = s => s.slice(0, 8) + '01';
+
+// ---------- statuses ----------
+export const STATUS = {
+  not: 'Not Started', learning: 'Learning', done: 'Completed',
+  due: 'Revision Due', passed: 'Test Passed', improve: 'Needs Improvement',
+};
+// Completed / Revision Due / Test Passed all count as syllabus covered.
+export const isCovered = p => p && (p.status === 'done' || p.status === 'passed');
+export function effectiveStatus(p, today) {
+  if (!p) return 'not';
+  if (p.status === 'done' && p.nextRev && p.nextRev <= today) return 'due';
+  return p.status;
+}
+export const REV_GAPS = [1, 3, 7, 21, 45]; // days after completion / each revision
+
+// ---------- settings ----------
+export const DEFAULT_SETTINGS = {
+  id: 'settings', dailyMinutes: 300, streakMin: 30, firstPassDays: 180,
+  startDate: null, name: '', examLabel: 'CE-2028',
+};
+
+// Fraction of the daily time that is actually planned (rest = breaks/buffer)
+const PLAN_SHARE = 0.9;
+const BLOCKS = { english: 60, news: 30, main1: 90, main2: 60, revision: 30 }; // ratios out of 270
+
+// ---------- planner ----------
+const MAIN_SUBJECTS = ['GSA', 'PA', 'IS', 'CA'];
+
+function nextUnit(subject, units, prog) {
+  const list = units.filter(u => u.subject === subject);
+  const cont = list.find(u => ['learning', 'improve'].includes(prog[u.id]?.status));
+  if (cont) return cont;
+  return list.find(u => !prog[u.id] || prog[u.id].status === 'not') || null;
+}
+
+export function subjectMinutes(sessions) {
+  const m = {};
+  for (const s of sessions) if (s.subject) m[s.subject] = (m[s.subject] || 0) + s.minutes;
+  return m;
+}
+
+export function buildPlan(date, settings, units, prog, sessions) {
+  const total = Math.round(settings.dailyMinutes * PLAN_SHARE / 5) * 5;
+  const scale = total / 270;
+  const mins = k => Math.max(10, Math.round(BLOCKS[k] * scale / 5) * 5);
+  const tasks = [];
+  const add = (key, kind, subject, unit, title, planned) =>
+    tasks.push({ id: `${date}-${key}`, kind, subject, unitId: unit ? unit.id : null, title, planned, done: false, doneMinutes: 0 });
+
+  // 1) English improvement (Précis daily; Essay practice on Saturdays)
+  const isSat = parse(date).getDay() === 6;
+  let eu = isSat ? nextUnit('ESSAY', units, prog) : null;
+  if (!eu) eu = nextUnit('PRECIS', units, prog) || nextUnit('ESSAY', units, prog);
+  if (eu) add('eng', 'learn', eu.subject, eu, eu.title, mins('english'));
+  else add('eng', 'practice', 'PRECIS', null, 'English practice: précis or essay writing', mins('english'));
+
+  // 2) Current affairs reading (supplementary daily habit)
+  add('news', 'news', 'CA', null, 'Read a newspaper & note current-affairs points', mins('news'));
+
+  // 3) Two main subject blocks — subject furthest behind its estimated hours goes first
+  const sm = subjectMinutes(sessions);
+  const ranked = COMPULSORY.filter(s => MAIN_SUBJECTS.includes(s.id))
+    .map(s => ({ s, ratio: (sm[s.id] || 0) / (s.estHours * 60), u: nextUnit(s.id, units, prog) }))
+    .filter(x => x.u)
+    .sort((a, b) => a.ratio - b.ratio || MAIN_SUBJECTS.indexOf(a.s.id) - MAIN_SUBJECTS.indexOf(b.s.id));
+  // Rotate slightly by day so the same pair is not always chosen on ties
+  const picks = ranked.slice(0, 2);
+  picks.forEach((x, i) => add(`main${i + 1}`, 'learn', x.s.id, x.u, x.u.title, mins(i ? 'main2' : 'main1')));
+  if (!picks.length) add('main1', 'practice', null, null, 'Past-paper practice on completed topics', mins('main1') + mins('main2'));
+
+  // 4) Revision (spaced repetition) — oldest due first
+  const due = units.filter(u => effectiveStatus(prog[u.id], date) === 'due')
+    .sort((a, b) => (prog[a.id].nextRev || '').localeCompare(prog[b.id].nextRev || ''));
+  if (due.length) add('rev', 'revision', due[0].subject, due[0], 'Revise: ' + due[0].title, mins('revision'));
+  else add('rev', 'review', null, null, "Review today's notes and new vocabulary", mins('revision'));
+
+  return { id: date, target: settings.dailyMinutes, tasks, missed: false };
+}
+
+export const missedPlan = (date, settings) => ({
+  id: date, target: settings.dailyMinutes, tasks: [], missed: true,
+  plannedTotal: Math.round(settings.dailyMinutes * PLAN_SHARE / 5) * 5,
+});
+
+// ---------- achievement % (from completed tasks only) ----------
+export function planTotals(plan) {
+  if (!plan) return { planned: 0, done: 0 };
+  if (plan.missed && !plan.tasks.length) return { planned: plan.plannedTotal || 0, done: 0 };
+  let planned = 0, done = 0;
+  for (const t of plan.tasks) { planned += t.planned; if (t.done) done += Math.min(t.doneMinutes, t.planned); }
+  return { planned, done };
+}
+export const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+
+export function periodPct(plans, from, to) {
+  let P = 0, D = 0;
+  for (const p of plans) if (p.id >= from && p.id <= to) { const t = planTotals(p); P += t.planned; D += t.done; }
+  return { planned: P, done: D, pct: pct(D, P) };
+}
+
+// ---------- syllabus completion (by official marks weight) ----------
+export function syllabusCompletion(units, prog) {
+  const by = {};
+  let tot = 0, cov = 0;
+  for (const u of units) {
+    by[u.subject] ||= { total: 0, covered: 0, units: 0, done: 0 };
+    by[u.subject].total += u.weight; by[u.subject].units++; tot += u.weight;
+    if (isCovered(prog[u.id])) { by[u.subject].covered += u.weight; by[u.subject].done++; cov += u.weight; }
+  }
+  for (const k in by) by[k].pct = pct(by[k].covered, by[k].total);
+  return { pct: pct(cov, tot), by };
+}
+
+// Where the syllabus SHOULD be today if the first pass is spread evenly
+export function plannedSyllabusPct(settings, today) {
+  if (!settings.startDate) return 0;
+  const el = daysBetween(settings.startDate, today) + 1;
+  return Math.min(100, pct(el, settings.firstPassDays));
+}
+
+// ---------- streaks (real study minutes, not app opens) ----------
+export function dailyMinutes(sessions) {
+  const m = {};
+  for (const s of sessions) m[s.date] = (m[s.date] || 0) + s.minutes;
+  return m;
+}
+export function streaks(sessions, today, min) {
+  const m = dailyMinutes(sessions);
+  const ok = d => (m[d] || 0) >= min;
+  let cur = 0, d = ok(today) ? today : addDays(today, -1);
+  while (ok(d)) { cur++; d = addDays(d, -1); }
+  const days = Object.keys(m).filter(ok).sort();
+  let best = 0, run = 0, prev = null;
+  for (const x of days) { run = prev && daysBetween(prev, x) === 1 ? run + 1 : 1; best = Math.max(best, run); prev = x; }
+  return { current: cur, best: Math.max(best, cur), todayDone: ok(today), todayMinutes: m[today] || 0 };
+}
+
+// ---------- XP, levels, badges ----------
+export function xpOf(sessions, prog) {
+  let xp = 0;
+  for (const s of sessions) xp += s.minutes;
+  for (const id in prog) {
+    const p = prog[id];
+    if (isCovered(p)) xp += 25;
+    xp += 10 * (p.revStage || 0);
+  }
+  return xp;
+}
+export const LEVEL_XP = 300;
+export const levelOf = xp => ({ level: Math.floor(xp / LEVEL_XP) + 1, into: xp % LEVEL_XP, need: LEVEL_XP });
+export const LEVEL_TITLES = ['Aspirant', 'Reader', 'Scholar', 'Analyst', 'Strategist', 'Officer Cadet', 'Probationer', 'Section Officer', 'Deputy Secretary', 'Commissioner'];
+export const levelTitle = l => LEVEL_TITLES[Math.min(LEVEL_TITLES.length - 1, Math.floor((l - 1) / 3))];
+
+export function badges(ctx) {
+  const { sessions, prog, streak, comp, plans } = ctx;
+  const totalMin = sessions.reduce((a, s) => a + s.minutes, 0);
+  const covered = Object.values(prog).filter(isCovered).length;
+  const revs = Object.values(prog).reduce((a, p) => a + (p.revStage || 0), 0);
+  const fullDays = plans.filter(p => { const t = planTotals(p); return t.planned && t.done >= t.planned; }).length;
+  const anySubj50 = Object.values(comp.by).some(b => b.pct >= 50);
+  const anySubj100 = Object.values(comp.by).some(b => b.pct >= 100);
+  return [
+    { id: 'first', icon: '🌱', name: 'First Step', desc: 'Log your first study session', got: sessions.length > 0 },
+    { id: 's3', icon: '🔥', name: 'On Fire', desc: '3-day study streak', got: streak.best >= 3 },
+    { id: 's7', icon: '⚡', name: 'Week Warrior', desc: '7-day study streak', got: streak.best >= 7 },
+    { id: 's30', icon: '🏆', name: 'Unbreakable', desc: '30-day study streak', got: streak.best >= 30 },
+    { id: 'h10', icon: '⏱️', name: '10 Hours', desc: 'Study 10 hours in total', got: totalMin >= 600 },
+    { id: 'h100', icon: '💎', name: 'Century', desc: 'Study 100 hours in total', got: totalMin >= 6000 },
+    { id: 'u1', icon: '✅', name: 'Topic Down', desc: 'Complete your first syllabus unit', got: covered >= 1 },
+    { id: 'u25', icon: '📚', name: 'Bookworm', desc: 'Complete 25 syllabus units', got: covered >= 25 },
+    { id: 'r10', icon: '🔁', name: 'Memory Builder', desc: 'Do 10 revisions', got: revs >= 10 },
+    { id: 'full', icon: '🎯', name: 'Perfect Day', desc: "Finish 100% of a day's plan", got: fullDays >= 1 },
+    { id: 'half', icon: '🌓', name: 'Halfway', desc: 'Reach 50% in any subject', got: anySubj50 },
+    { id: 'sub', icon: '🎓', name: 'Subject Master', desc: 'Finish a whole subject', got: anySubj100 },
+  ];
+}
