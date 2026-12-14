@@ -19,7 +19,7 @@ const t = (id, ref, title, marks, subs = []) => ({ id, ref, title, marks, subs }
 export const COMPULSORY = [
   {
     id: 'ESSAY', code: 1, name: 'English Essay', short: 'Essay', marks: 100, pages: 'p. 4',
-    color: '#f472b6', icon: '✍️', estHours: 120, difficulty: 'High',
+    color: '#DB2777', icon: '✍️', estHours: 120, difficulty: 'High',
     intro: 'Candidates will be required to write one or more Essay in English. A wide choice of topics will be given.',
     topics: [
       t('ESSAY-1', 'Essay', 'English Essay (one or more essays from a wide choice of topics)', null, [
@@ -31,7 +31,7 @@ export const COMPULSORY = [
   },
   {
     id: 'PRECIS', code: 2, name: 'English (Précis & Composition)', short: 'Précis', marks: 100, pages: 'pp. 5–6',
-    color: '#a78bfa', icon: '📘', estHours: 150, difficulty: 'High',
+    color: '#7C3AED', icon: '📘', estHours: 150, difficulty: 'High',
     intro: "Tests the candidate's abilities to handle Précis Writing, Reading Comprehension, Sentence Structuring, Translation, Grammar and Vocabulary.",
     topics: [
       t('PRE-I', 'I', 'Précis Writing', 20, ['Précising the text (15 marks)', 'Suggesting an appropriate title (5 marks)']),
@@ -45,7 +45,7 @@ export const COMPULSORY = [
   },
   {
     id: 'GSA', code: 3, name: 'General Science & Ability', short: 'GSA', marks: 100, pages: 'pp. 7–9',
-    color: '#34d399', icon: '🔬', estHours: 120, difficulty: 'Medium',
+    color: '#059669', icon: '🔬', estHours: 120, difficulty: 'Medium',
     intro: 'Part-I General Science (60 marks) and Part-II General Ability (40 marks).',
     topics: [
       t('GSA-I', 'Part-I · I', 'Physical Sciences', null, [
@@ -99,7 +99,7 @@ export const COMPULSORY = [
   },
   {
     id: 'CA', code: 4, name: 'Current Affairs', short: 'Current Affairs', marks: 100, pages: 'pp. 10–11',
-    color: '#fbbf24', icon: '🌍', estHours: 100, difficulty: 'Medium-High',
+    color: '#D97706', icon: '🌍', estHours: 100, difficulty: 'Medium-High',
     intro: 'Candidates will be expected to display such general knowledge of history, politics and International Affairs, as deemed necessary to interpret current affairs.',
     topics: [
       t('CA-I', 'I', "Pakistan's Domestic Affairs", 20, ['Political', 'Economic', 'Social']),
@@ -124,7 +124,7 @@ export const COMPULSORY = [
   },
   {
     id: 'PA', code: 5, name: 'Pakistan Affairs', short: 'Pak Affairs', marks: 100, pages: 'pp. 12–14',
-    color: '#22d3ee', icon: '🇵🇰', estHours: 110, difficulty: 'Medium',
+    color: '#0891B2', icon: '🇵🇰', estHours: 110, difficulty: 'Medium',
     intro: 'Twenty-eight topic areas. FPSC gives no marks split, so each topic carries an equal share of 100 marks.',
     topics: [
       t('PA-I', 'I', 'Ideology of Pakistan', null, [
@@ -167,7 +167,7 @@ export const COMPULSORY = [
   },
   {
     id: 'IS', code: 6, name: 'Islamic Studies', short: 'Islamiat', marks: 100, pages: 'pp. 15–19',
-    color: '#4ade80', icon: '🕌', estHours: 80, difficulty: 'Low-Medium',
+    color: '#16A34A', icon: '🕌', estHours: 80, difficulty: 'Low-Medium',
     intro: 'Answered in English or Urdu only (FPSC Note-4).',
     topics: [
       t('IS-I', 'I', 'Introduction to Islam', null, [
@@ -254,7 +254,7 @@ export const OPTIONAL = [
 export const OPTIONAL_SYLLABI = {
   13: {
     id: 'CS', code: 13, name: 'Computer Science', short: 'Comp Sci', marks: 200, pages: 'pp. 56–59',
-    color: '#60a5fa', icon: '💻', estHours: 260, difficulty: 'Medium-High', optional: true, group: 'I',
+    color: '#2563EB', icon: '💻', estHours: 260, difficulty: 'Medium-High', optional: true, group: 'I',
     intro: 'Two papers of 100 marks each (Paper-I and Paper-II), each with Section-A (50) and Section-B (50).',
     topics: [
       t("CS-P1-I", "Paper-I · Sec-A · I", "Introduction to Computing", null, ["Introduction to Information Technology and Computers, History of Computing, Computer HW and SW Details, Computer System Components and Communication System", "Input & Output devices and their types, Storage Media and their types, Types of Computer Hardware, Software", "and Programming languages, Information Representation & Number Systems, User interfaces, Major Software Issues", "Creation, formatting, and maintenance of Computer documents, Usage of Word processors", "Spread sheets, Power-Point, Email, Search Engines", "Browsers, Messengers, and Internet, Computers & Society", "Information Security/Privacy, Computer Crimes and Ethical Challenges, Viruses, Plagiarism", "Intellectual Property Rights, Difference between computer science, software engineering, information technology", "information systems, computer engineering and bioinformatics, IEEE / ACM computing disciplines guidelines."]),

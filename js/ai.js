@@ -71,4 +71,15 @@ export async function askAI(prompt, { json = false, temperature = 0.3 } = {}) {
   try { return JSON.parse(text.replace(/^```json\s*|```$/g, '')); } catch { throw new Error('Gemini reply could not be read. Please try again.'); }
 }
 
+// Multi-turn chat: history = [{role:'user'|'model', text}], system = instruction text.
+export async function askChat(history, system) {
+  if (!ai.ready()) throw new Error('Gemini is not set up. Add your free key in Settings → AI helper.');
+  if (!navigator.onLine) throw new Error('You are offline. Gemini needs internet.');
+  const body = { systemInstruction: { parts: [{ text: system }] }, contents: history.map(m => ({ role: m.role, parts: [{ text: m.text }] })), generationConfig: { temperature: 0.4 } };
+  const j = await generate(body);
+  const text = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+  if (!text) throw new Error('Gemini returned an empty answer. Try rephrasing.');
+  return text;
+}
+
 export const AI_RULES = `Rules: Be accurate. Do not invent facts, quotations, references, dates or statistics; if unsure, say "not sure". Use simple English suitable for a Pakistani CSS aspirant with weak English; add short Roman Urdu clarification where helpful. This is practice help, not official FPSC content.`;

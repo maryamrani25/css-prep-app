@@ -1,13 +1,16 @@
-import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=2m6b';
-import { db, requestPersistence, STORES } from './db.js?v=2m6b';
-import * as L from './logic.js?v=2m6b';
-import * as Sync from './sync.js?v=2m6b';
-import * as PR from './practice.js?v=2m6b';
-import * as MK from './mock.js?v=2m6b';
-import * as RV from './revision.js?v=2m6b';
-import * as EN from './english.js?v=2m6b';
-import * as LBY from './library.js?v=2m6b';
-import { ai, detectModel } from './ai.js?v=2m6b';
+import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=3ui';
+import { db, requestPersistence, STORES } from './db.js?v=3ui';
+import * as L from './logic.js?v=3ui';
+import * as Sync from './sync.js?v=3ui';
+import * as PR from './practice.js?v=3ui';
+import * as MK from './mock.js?v=3ui';
+import * as RV from './revision.js?v=3ui';
+import * as EN from './english.js?v=3ui';
+import * as LBY from './library.js?v=3ui';
+import * as CHAT from './chat.js?v=3ui';
+import * as FEED from './feed.js?v=3ui';
+import { MCQS as QB_MCQS } from './qbank.js?v=3ui';
+import { ai, detectModel } from './ai.js?v=3ui';
 
 // ======================= state =======================
 // Active subjects = 6 compulsory + finalized optionals (rebuilt when settings change)
@@ -150,7 +153,7 @@ function modal(html) { $('#modal-body').innerHTML = html; $('#modal').hidden = f
 function closeModal() { $('#modal').hidden = true; $('#modal-body').innerHTML = ''; }
 function celebrate() {
   const box = $('#confetti'); box.innerHTML = '';
-  const colors = ['#a78bfa', '#34d399', '#fbbf24', '#f472b6', '#22d3ee'];
+  const colors = ['#0F9D8A', '#16A34A', '#F59E0B', '#f472b6', '#2563EB'];
   for (let i = 0; i < 60; i++) {
     const c = document.createElement('i');
     c.style.left = Math.random() * 100 + 'vw'; c.style.background = colors[i % 5];
@@ -201,6 +204,7 @@ views.vocab = () => EN.viewVocab();
 views.vocabpractice = () => EN.viewVocabPractice();
 views.news = () => EN.viewNews();
 views.library = () => LBY.viewLibrary();
+views.feed = () => FEED.viewFeed();
 const PRACTICE_VIEWS = ['practice', 'mcq', 'written', 'write', 'answers', 'papers', 'mock', 'mockresult', 'evaluate', 'revision', 'analytics', 'vocab', 'vocabpractice', 'news', 'library'];
 const OPEN = new Set(); // topics the user has expanded (kept open across re-renders)
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.topic) d.open ? OPEN.add(d.dataset.topic) : OPEN.delete(d.dataset.topic); }, true);
@@ -215,7 +219,7 @@ views.today = () => {
     const s = tk.subject ? SUBJ[tk.subject] : null;
     const kindLbl = { learn: 'Learn', revision: 'Revision', news: 'Newspaper · separate', vocab: 'Vocabulary · separate', review: 'Review', practice: 'Practice' }[tk.kind];
     const isRun = running && running.taskId === tk.id;
-    return `<div class="task ${tk.done ? 'done' : ''}" style="--c:${s ? s.color : '#94a3b8'}">
+    return `<div class="task ${tk.done ? 'done' : ''}" style="--c:${s ? s.color : '#94A3B8'}">
       <div class="task-icon">${s ? s.icon : { news: '📰', vocab: '🔤' }[tk.kind] || '🧠'}</div>
       <div class="task-main">
         <div class="task-meta">${s ? esc(s.short) : 'General'} · ${kindLbl} · planned ${fmtMin(tk.planned)}</div>
@@ -251,17 +255,18 @@ views.today = () => {
   <section class="card level">
     <div class="lvl-badge">Lv ${C.lvl.level}</div>
     <div class="grow"><div class="row between"><b>${L.levelTitle(C.lvl.level)}</b><span class="muted sm">${C.lvl.into} / ${C.lvl.need} XP</span></div>
-    ${bar(C.lvl.into / C.lvl.need * 100, 'linear-gradient(90deg,#a78bfa,#f472b6)')}</div>
+    ${bar(C.lvl.into / C.lvl.need * 100, 'linear-gradient(90deg,#0F9D8A,#F59E0B)')}</div>
   </section>
 
   <section class="rings card">
-    ${ring(C.day.pct, 'Today', `${fmtMin(C.day.done)} / ${fmtMin(C.day.planned)}`, '#a78bfa')}
-    ${ring(C.week.pct, 'This week', `${fmtMin(C.week.done)} / ${fmtMin(C.week.planned)}`, '#34d399')}
-    ${ring(C.month.pct, 'This month', `${fmtMin(C.month.done)} / ${fmtMin(C.month.planned)}`, '#fbbf24')}
-    ${ring(C.comp.pct, 'Syllabus', `target ${C.target}%`, '#22d3ee')}
+    ${ring(C.day.pct, 'Today', `${fmtMin(C.day.done)} / ${fmtMin(C.day.planned)}`, '#0F9D8A')}
+    ${ring(C.week.pct, 'This week', `${fmtMin(C.week.done)} / ${fmtMin(C.week.planned)}`, '#16A34A')}
+    ${ring(C.month.pct, 'This month', `${fmtMin(C.month.done)} / ${fmtMin(C.month.planned)}`, '#F59E0B')}
+    ${ring(C.comp.pct, 'Syllabus', `target ${C.target}%`, '#2563EB')}
   </section>
 
   <section>
+    ${FEED.feedCard()}
     ${(() => { const n = UNITS.filter(u => ['due', 'improve'].includes(L.effectiveStatus(S.prog[u.id], C.t))).length; return n ? `<a class="card note revchip" href="#/revision">🔁 <b>${n}</b> unit(s) need revision or improvement → open Revision Center</a>` : ''; })()}
     <div class="row between"><h2>Today's plan <span class="muted sm">${doneCount}/${plan.tasks.length} done</span></h2>
       <div class="row gap"><button class="btn ghost sm" data-act="log-open">＋ Log other study</button>
@@ -352,9 +357,9 @@ views.progress = () => {
       <div class="card stat"><b>${C.xp}</b><span>XP · Level ${C.lvl.level}</span><em>${L.levelTitle(C.lvl.level)}</em></div>
     </section>
     <section class="card"><h3>Achievement</h3>
-      <div class="srow"><span class="sname">Today</span>${bar(C.day.pct, '#a78bfa')}<span class="sval">${C.day.pct}%</span><span class="muted sm">${fmtMin(C.day.done)}/${fmtMin(C.day.planned)}</span></div>
-      <div class="srow"><span class="sname">This week</span>${bar(C.week.pct, '#34d399')}<span class="sval">${C.week.pct}%</span><span class="muted sm">${fmtMin(C.week.done)}/${fmtMin(C.week.planned)}</span></div>
-      <div class="srow"><span class="sname">This month</span>${bar(C.month.pct, '#fbbf24')}<span class="sval">${C.month.pct}%</span><span class="muted sm">${fmtMin(C.month.done)}/${fmtMin(C.month.planned)}</span></div>
+      <div class="srow"><span class="sname">Today</span>${bar(C.day.pct, '#0F9D8A')}<span class="sval">${C.day.pct}%</span><span class="muted sm">${fmtMin(C.day.done)}/${fmtMin(C.day.planned)}</span></div>
+      <div class="srow"><span class="sname">This week</span>${bar(C.week.pct, '#16A34A')}<span class="sval">${C.week.pct}%</span><span class="muted sm">${fmtMin(C.week.done)}/${fmtMin(C.week.planned)}</span></div>
+      <div class="srow"><span class="sname">This month</span>${bar(C.month.pct, '#F59E0B')}<span class="sval">${C.month.pct}%</span><span class="muted sm">${fmtMin(C.month.done)}/${fmtMin(C.month.planned)}</span></div>
     </section>
     <section class="card"><h3>Last 14 days <span class="muted sm">(bar = minutes studied, % = plan achieved)</span></h3><div class="chart">${chart}</div></section>
     <section class="card"><h3>Subject-wise completion <span class="muted sm">(weighted by official marks)</span></h3>${subj}
@@ -426,9 +431,35 @@ views.settings = () => {
     <div class="row gap"><button class="btn ghost" data-act="export">⬇ Download backup</button>
     <label class="btn ghost">⬆ Restore backup<input type="file" id="imp" accept=".json" hidden></label></div></section>
 
-  <section class="card"><h3>About</h3><p class="muted sm">CSS Prep · Stage 2 (complete). Syllabus: ${esc(SOURCE)}. ${UNITS.length} study units from ${SUBJECTS.length} active subjects. Data is stored on this device${cfg ? ' and in your Supabase account' : ''}.</p>
+  <section class="card"><h3>About</h3><p class="muted sm">CSS Prep · v3 (new design + AI tutor + daily content). Syllabus: ${esc(SOURCE)}. ${UNITS.length} study units from ${SUBJECTS.length} active subjects. Data is stored on this device${cfg ? ' and in your Supabase account' : ''}.</p>
     <button class="btn danger sm" data-act="reset">Erase all data on this device</button></section>`;
 };
+
+// ======================= page context for the AI tutor =======================
+function pageContext() {
+  const r = route();
+  try {
+    if (r.name === 'mcq') {
+      const run = JSON.parse(localStorage.getItem('css-mcq-session') || 'null');
+      if (run && !run.finished) {
+        const q = QB_MCQS.find(x => x.id === run.ids[run.i]); if (!q) return '';
+        const a = run.answers[q.id];
+        return `MCQ (AI-generated practice question): ${q.q}\nOptions: ${q.opts.map((o, i) => 'ABCD'[i] + ') ' + o).join('; ')}\n` + (a != null ? `She chose ${'ABCD'[a]}; correct answer is ${'ABCD'[q.ans]}. Explanation: ${q.exp}` : 'She has NOT answered yet — do not reveal the answer unless she asks for it.');
+      }
+      return 'MCQ practice setup page.';
+    }
+    if (r.name === 'mock') return 'She is taking a timed MOCK EXAM. Do NOT give answers to the current exam questions; only general study advice.';
+    if (r.name === 'write' || r.name === 'evaluate') {
+      const qtext = document.querySelector('.qfull')?.innerText || ''; const ans = document.querySelector('#ans')?.value || '';
+      return `Written question: ${qtext.slice(0, 1500)}${ans ? '\nHer current answer draft: ' + ans.slice(0, 2000) : ''}`;
+    }
+    if (r.name === 'subject' && SUBJ[r.arg]) { const open = [...document.querySelectorAll('details.topic[open] summary')].map(s => s.innerText.replace(/\s+/g, ' ').trim()).join('; '); return `Syllabus of ${SUBJ[r.arg].name} (official FPSC CE-2016).${open ? ' Open topics: ' + open : ''}`; }
+    if (r.name === 'papers' && r.arg) return 'Past paper: ' + (document.querySelector('h1')?.innerText || '') + '\n' + [...document.querySelectorAll('.qfull')].slice(0, 6).map(e => e.innerText.slice(0, 300)).join('\n');
+    if (r.name === 'vocabpractice') return 'Vocabulary flashcard practice.';
+    if (r.name === 'today') { const p = S.plans[today()]; return "Today's study plan: " + (p ? p.tasks.map(t => t.title + (t.done ? ' (done)' : '')).join('; ') : ''); }
+    return { syllabus: 'Syllabus overview', progress: 'Progress page', practice: 'Practice hub', revision: 'Revision Center', analytics: 'Analytics', vocab: 'Vocabulary list', news: 'Newspaper log', library: 'Library', feed: 'Daily content manager', settings: 'Settings' }[r.name] || '';
+  } catch { return ''; }
+}
 
 // ======================= router & render =======================
 function route() {
@@ -440,11 +471,11 @@ function render() {
   const r = route();
   $('#view').innerHTML = views[r.name](r.arg);
   document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('active', a.dataset.view === r.name || (r.name === 'subject' && a.dataset.view === 'syllabus') || (PRACTICE_VIEWS.includes(r.name) && a.dataset.view === 'practice')));
-  PR.wireMcqSetup(); PR.wireWritten(); PR.wireWrite(); PR.wirePapers(); MK.wireMock(); MK.wireEvaluate(); EN.wireVocab(); EN.wireNews(); LBY.wireLibrary();
+  PR.wireMcqSetup(); PR.wireWritten(); PR.wireWrite(); PR.wirePapers(); MK.wireMock(); MK.wireEvaluate(); EN.wireVocab(); EN.wireNews(); LBY.wireLibrary(); FEED.wireFeed();
   renderTimerBar();
   const imp = $('#imp'); if (imp) imp.onchange = importBackup;
 }
-window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); CHAT.renderChat(); });
 
 // ======================= actions =======================
 const findTask = id => S.plans[id.slice(0, 10)]?.tasks.find(t => t.id === id);
@@ -457,6 +488,8 @@ document.addEventListener('click', async e => {
   if (await RV.revisionAction(act, el)) return;
   if (await EN.englishAction(act, el)) return;
   if (await LBY.libraryAction(act, el)) return;
+  if (await CHAT.chatAction(act, el)) return;
+  if (await FEED.feedAction(act, el)) return;
   if (act === 'modal-close') return closeModal();
   if (act === 'task-start') {
     const tk = findTask(id); startTimer({ taskId: tk.id, unitId: tk.unitId, subject: tk.subject, kind: tk.kind, title: tk.title }); render();
@@ -595,7 +628,7 @@ async function importBackup(e) {
         if (!cur || (r._u || 0) > (cur._u || 0)) await db.putRaw(s, { ...r, _dirty: 1 });
       }
     }
-    await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await LBY.loadLibrary(); await ensureSetup(); render(); toast('Backup restored ✓'); Sync.scheduleSync();
+    await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await LBY.loadLibrary(); await FEED.loadFeed(); await CHAT.loadChats(); await ensureSetup(); render(); toast('Backup restored ✓'); Sync.scheduleSync();
   } catch (err) { toast('⚠ ' + err.message); }
 }
 
@@ -603,23 +636,26 @@ async function importBackup(e) {
 async function boot() {
   const ctx = { S, db, $, esc, uid, toast, modal, closeModal, render: () => render(), Sync, today, UNITS: () => UNITS, SUBJ: () => SUBJ, SUBJECTS: () => SUBJECTS, bar,
     startUnitTimer: (id, kind) => { const u = UNIT[id]; startTimer({ taskId: null, unitId: u.id, subject: u.subject, kind, title: (kind === 'revision' ? 'Revise: ' : '') + u.title }); render(); },
-    addDays: L.addDays,
+    addDays: L.addDays, pageContext: () => pageContext(), libItems: () => LBY.LB.items,
     logSession: async ({ minutes, kind, subject, title }) => { const r = await db.put('sessions', { id: uid(), date: today(), minutes, subject, unitId: null, kind, taskId: null, title }); S.sessions.push(r); },
     logRevision: id => { const u = UNIT[id]; openFinishDialog({ taskId: null, unitId: u.id, subject: u.subject, kind: 'revision', title: 'Revise: ' + u.title }, 30, false); } };
-  PR.initPractice(ctx); MK.initMock(ctx); RV.initRevision(ctx); EN.initEnglish(ctx); LBY.initLibrary(ctx);
+  PR.initPractice(ctx); MK.initMock(ctx); RV.initRevision(ctx); EN.initEnglish(ctx); LBY.initLibrary(ctx); CHAT.initChat(ctx); FEED.initFeed(ctx);
   await loadAll();
   await PR.loadPractice();
   await EN.loadEnglish();
   await LBY.loadLibrary();
+  await FEED.loadFeed();
+  await CHAT.loadChats();
   await RV.applyTestResults();
   await ensureSetup();
   render();
   requestPersistence();
+  CHAT.mountChat();
   Sync.syncState.listeners.add(st => {
     const el = $('#sync-dot'); if (el) { el.className = 'sync-dot ' + st.status; el.title = 'Sync: ' + st.status; }
     const s2 = $('#sync-status'); if (s2 && route().name === 'settings') render();
   });
-  window.addEventListener('synced', async () => { await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await LBY.loadLibrary(); await RV.applyTestResults(); await ensureSetup(); if (!$('#modal').hidden || ['write', 'mcq', 'mock', 'evaluate', 'vocab', 'news'].includes(route().name)) return; render(); });
+  window.addEventListener('synced', async () => { await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await LBY.loadLibrary(); await FEED.loadFeed(); await CHAT.loadChats(); await RV.applyTestResults(); await ensureSetup(); if (!$('#modal').hidden || ['write', 'mcq', 'mock', 'evaluate', 'vocab', 'news', 'feed'].includes(route().name)) return; render(); });
   Sync.initSync();
   // New day while the app stays open
   let lastDay = today();

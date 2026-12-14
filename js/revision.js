@@ -7,9 +7,9 @@
 //    pushed to the front of revision (revision due today).
 //  • "Mastered" only when the last N tests (Settings) are ALL ≥ mastery score.
 //  • Units never studied are not changed by tests; time spent never creates mastery.
-import { MCQS } from './qbank.js?v=2m6b';
-import { P } from './practice.js?v=2m6b';
-import * as L from './logic.js?v=2m6b';
+import { MCQS } from './qbank.js?v=3ui';
+import { P } from './practice.js?v=3ui';
+import * as L from './logic.js?v=3ui';
 
 let C = null;
 export function initRevision(ctx) { C = ctx; }
@@ -144,8 +144,8 @@ export function viewAnalytics() {
     <div class="card stat"><b>${revDone}</b><span>Revisions done</span><em>${needRev} units need revision</em></div>
   </section>
   <section class="card"><h3>This week / this month</h3>
-    <div class="srow"><span class="sname">Week accuracy</span>${C.bar(pct(wk.filter(a => a.correct).length, wk.length) || 0, '#34d399')}<span class="sval">${wk.length ? pct(wk.filter(a => a.correct).length, wk.length) + '%' : '–'}</span><span class="muted sm">${wk.length} Qs</span></div>
-    <div class="srow"><span class="sname">Month accuracy</span>${C.bar(pct(mo.filter(a => a.correct).length, mo.length) || 0, '#fbbf24')}<span class="sval">${mo.length ? pct(mo.filter(a => a.correct).length, mo.length) + '%' : '–'}</span><span class="muted sm">${mo.length} Qs</span></div></section>
+    <div class="srow"><span class="sname">Week accuracy</span>${C.bar(pct(wk.filter(a => a.correct).length, wk.length) || 0, '#16A34A')}<span class="sval">${wk.length ? pct(wk.filter(a => a.correct).length, wk.length) + '%' : '–'}</span><span class="muted sm">${wk.length} Qs</span></div>
+    <div class="srow"><span class="sname">Month accuracy</span>${C.bar(pct(mo.filter(a => a.correct).length, mo.length) || 0, '#F59E0B')}<span class="sval">${mo.length ? pct(mo.filter(a => a.correct).length, mo.length) + '%' : '–'}</span><span class="muted sm">${mo.length} Qs</span></div></section>
   <section class="card"><h3>MCQ accuracy by week <span class="muted sm">(improvement over time)</span></h3><div class="chart">${chart}</div></section>
   <section class="card"><h3>Subject-wise</h3><div class="tblwrap"><table class="tbl"><thead><tr><th>Subject</th><th>MCQs</th><th>Right</th><th>Wrong</th><th>Accuracy</th><th>Written</th><th>Avg eval</th><th>MCQ mocks</th><th>7-day trend</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="muted sm">Mock scores are shown under a subject only when the whole mock was from that subject.</p></section>

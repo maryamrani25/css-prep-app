@@ -5,7 +5,7 @@
 //        records in the 'library' store → synced through the existing records table.
 // Offline copies: optional, per device, kept in the browser's Cache Storage and
 //        clearly labelled. Browser storage can be cleared, so the cloud copy is the master.
-import { getSupabase } from './sync.js?v=2m6b';
+import { getSupabase } from './sync.js?v=3ui';
 
 let C = null;
 export function initLibrary(ctx) { C = ctx; }

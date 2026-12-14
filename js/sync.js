@@ -2,7 +2,7 @@
 // without it. When configured and signed in, local changes are uploaded
 // and changes from your other devices are downloaded automatically
 // whenever the internet is available.
-import { db, STORES } from './db.js?v=2m6b';
+import { db, STORES } from './db.js?v=3ui';
 
 const CFG_KEY = 'css-sync-config';
 const PULL_KEY = 'css-sync-lastpull';
@@ -11,7 +11,7 @@ const SUPA_CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 let client = null;
 // When the app gains new data types, download everything once more so that
 // records skipped by an older version on this device are not missed.
-const SCHEMA = '3';
+const SCHEMA = '4';
 if (localStorage.getItem('css-sync-schema') !== SCHEMA) { localStorage.removeItem(PULL_KEY); localStorage.setItem('css-sync-schema', SCHEMA); }
 let busy = false;
 export const syncState = { status: 'off', last: null, error: null, user: null, listeners: new Set() };
