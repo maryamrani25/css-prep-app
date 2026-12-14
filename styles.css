@@ -193,3 +193,7 @@ button[disabled]{opacity:.45;cursor:default}
 .vw{display:flex;gap:10px;padding:10px 0;border-top:1px dashed var(--line)}
 .flash{text-align:center;padding:28px}.flash .fw{font-size:2rem;font-weight:800}
 .flash details{text-align:left;margin-top:14px}
+/* ---------- Stage 2 (M6) Library ---------- */
+.lib{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px dashed var(--line)}
+.lib:first-child{border-top:0}.lib-i{font-size:1.6rem;width:36px;text-align:center}.lib-act{display:flex;gap:6px}
+.crumbs{margin:6px 0;font-weight:600}.crumbs a{color:var(--accent)}

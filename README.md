@@ -1,4 +1,4 @@
-# CSS Prep — Setup Guide (Stage 1)
+# CSS Prep — Setup Guide (Stage 1 + Stage 2)
 
 Your app is a **PWA** (Progressive Web App): one website that you can **install on Android and on your laptop**, which works **offline**. Everything below is free.
 
@@ -133,3 +133,31 @@ When I give you new files (Stage 2 etc.): GitHub repository → **Add file → U
 - **Sync error "Invalid API key":** re-copy the anon key (Settings → Remove sync setup → paste again).
 - **Sync error mentioning "records":** run `supabase-setup.sql` again (step C2).
 - **Free Supabase projects pause after ~1 week with no activity.** If sync stops, open supabase.com → your project → **Restore**. Your local data is safe meanwhile.
+
+---
+
+# Stage 2 — what was added (M1–M6)
+
+| Milestone | Features |
+|---|---|
+| M1 | Computer Science activated (official FPSC syllabus); per-subject daily minutes; 7 statuses; pass/mastery thresholds |
+| M2 | Practice: 184 AI-generated MCQs, 26 AI written questions, past-paper library (import pack), written answers with word count |
+| M3 | Timed MCQ and written mocks (auto-save, mark for review, auto-submit); evaluation rubric; "Copy for Claude evaluation" |
+| M4 | Test-driven statuses (Test Passed / Needs Improvement / Mastered); Revision Center; Analytics |
+| M5 | Vocabulary (spaced repetition, Roman Urdu), Newspaper log, optional free Gemini helper |
+| M6 | Private library (Supabase Storage, private bucket) |
+
+## Updating the app
+Settings → Download backup → upload the new files to GitHub (Add file → Upload files → Commit) → wait 10 minutes → close and reopen the app twice. No database reset ever happens; upgrades only add new storage.
+
+## Past papers (private)
+`css-past-papers-CSPs.json` is **not** uploaded to GitHub. Import it once: Practice → Past Papers → Import. It syncs privately to your other devices.
+
+## Gemini (optional, free tier)
+Settings → AI helper → paste your key from aistudio.google.com/apikey. The key stays on that device only. Never enable billing. Free-tier prompts may be used by Google to improve its products.
+
+## Private library (Supabase Storage)
+Run `supabase-storage-setup.sql` once in Supabase → SQL Editor (already done for your project on 14 Dec 2026). Free plan: about 1 GB total, 50 MB per file. You must be signed in to cloud sync to upload or open files.
+
+## Rollback
+GitHub → Commits → open an earlier commit → "Browse files" shows the old version; re-upload those files to go back. Your data is not stored on GitHub, so rolling back the code does not delete progress.

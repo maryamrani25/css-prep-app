@@ -3,9 +3,9 @@
 // verified from official material, so nothing here claims to be the official format.
 // Evaluation is free: a self-assessment rubric, plus "Copy for Claude evaluation"
 // (the user pastes it into a Claude chat). No paid AI API is used.
-import { MCQS, WRITTEN } from './qbank.js?v=2m5b';
-import { askAI, ai, AI_RULES } from './ai.js?v=2m5b';
-import { P, SOURCE_LABEL, loadPractice } from './practice.js?v=2m5b';
+import { MCQS, WRITTEN } from './qbank.js?v=2m6';
+import { askAI, ai, AI_RULES } from './ai.js?v=2m6';
+import { P, SOURCE_LABEL, loadPractice } from './practice.js?v=2m6';
 
 let C = null;
 export function initMock(ctx) { C = ctx; }

@@ -1,7 +1,7 @@
 // Stage 2 · M2 — Practice: MCQs, written answers, past papers.
 // Every question shows its source label. AI questions are never shown as past papers.
-import { MCQS, WRITTEN, BANK_VERSION } from './qbank.js?v=2m5b';
-import { askAI, ai, AI_RULES } from './ai.js?v=2m5b';
+import { MCQS, WRITTEN, BANK_VERSION } from './qbank.js?v=2m6';
+import { askAI, ai, AI_RULES } from './ai.js?v=2m6';
 
 let C = null; // context from app.js: { S, db, $, esc, uid, toast, modal, closeModal, render, Sync, today, UNITS(), SUBJ(), SUBJECTS() }
 export const P = { attempts: [], answers: [], papers: [], bookmarks: {}, practice: [], mocksAll: [] };
@@ -76,6 +76,7 @@ export function viewPractice() {
     <a class="card hub" href="#/analytics"><div class="hub-i">📊</div><h3>Analytics</h3><p class="muted sm">Accuracy by subject and topic · strongest/weakest · trends</p></a>
     <a class="card hub" href="#/vocab"><div class="hub-i">🔤</div><h3>Vocabulary</h3><p class="muted sm">Save words with meaning, Roman Urdu, synonyms · daily spaced practice</p></a>
     <a class="card hub" href="#/news"><div class="hub-i">📰</div><h3>Newspaper Log</h3><p class="muted sm">Facts, summary and arguments from what you read · linked to syllabus</p></a>
+    <a class="card hub" href="#/library"><div class="hub-i">📚</div><h3>My Library</h3><p class="muted sm">Private PDFs, notes, papers, slides, photos · folders · tags · linked to topics</p></a>
     <a class="card hub" href="#/answers"><div class="hub-i">🗂️</div><h3>My Answers</h3><p class="muted sm">All drafts and submitted written answers</p></a>
   </div>
   <section class="card"><h3>My recent results</h3>${recent || '<p class="muted sm">No practice sessions yet.</p>'}</section>

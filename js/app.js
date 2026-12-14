@@ -1,12 +1,13 @@
-import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=2m5b';
-import { db, requestPersistence, STORES } from './db.js?v=2m5b';
-import * as L from './logic.js?v=2m5b';
-import * as Sync from './sync.js?v=2m5b';
-import * as PR from './practice.js?v=2m5b';
-import * as MK from './mock.js?v=2m5b';
-import * as RV from './revision.js?v=2m5b';
-import * as EN from './english.js?v=2m5b';
-import { ai, detectModel } from './ai.js?v=2m5b';
+import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=2m6';
+import { db, requestPersistence, STORES } from './db.js?v=2m6';
+import * as L from './logic.js?v=2m6';
+import * as Sync from './sync.js?v=2m6';
+import * as PR from './practice.js?v=2m6';
+import * as MK from './mock.js?v=2m6';
+import * as RV from './revision.js?v=2m6';
+import * as EN from './english.js?v=2m6';
+import * as LBY from './library.js?v=2m6';
+import { ai, detectModel } from './ai.js?v=2m6';
 
 // ======================= state =======================
 // Active subjects = 6 compulsory + finalized optionals (rebuilt when settings change)
@@ -199,7 +200,8 @@ views.analytics = () => RV.viewAnalytics();
 views.vocab = () => EN.viewVocab();
 views.vocabpractice = () => EN.viewVocabPractice();
 views.news = () => EN.viewNews();
-const PRACTICE_VIEWS = ['practice', 'mcq', 'written', 'write', 'answers', 'papers', 'mock', 'mockresult', 'evaluate', 'revision', 'analytics', 'vocab', 'vocabpractice', 'news'];
+views.library = () => LBY.viewLibrary();
+const PRACTICE_VIEWS = ['practice', 'mcq', 'written', 'write', 'answers', 'papers', 'mock', 'mockresult', 'evaluate', 'revision', 'analytics', 'vocab', 'vocabpractice', 'news', 'library'];
 const OPEN = new Set(); // topics the user has expanded (kept open across re-renders)
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.topic) d.open ? OPEN.add(d.dataset.topic) : OPEN.delete(d.dataset.topic); }, true);
 
@@ -424,7 +426,7 @@ views.settings = () => {
     <div class="row gap"><button class="btn ghost" data-act="export">⬇ Download backup</button>
     <label class="btn ghost">⬆ Restore backup<input type="file" id="imp" accept=".json" hidden></label></div></section>
 
-  <section class="card"><h3>About</h3><p class="muted sm">CSS Prep · Stage 2 (M5). Syllabus: ${esc(SOURCE)}. ${UNITS.length} study units from ${SUBJECTS.length} active subjects. Data is stored on this device${cfg ? ' and in your Supabase account' : ''}.</p>
+  <section class="card"><h3>About</h3><p class="muted sm">CSS Prep · Stage 2 (M6). Syllabus: ${esc(SOURCE)}. ${UNITS.length} study units from ${SUBJECTS.length} active subjects. Data is stored on this device${cfg ? ' and in your Supabase account' : ''}.</p>
     <button class="btn danger sm" data-act="reset">Erase all data on this device</button></section>`;
 };
 
@@ -438,7 +440,7 @@ function render() {
   const r = route();
   $('#view').innerHTML = views[r.name](r.arg);
   document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('active', a.dataset.view === r.name || (r.name === 'subject' && a.dataset.view === 'syllabus') || (PRACTICE_VIEWS.includes(r.name) && a.dataset.view === 'practice')));
-  PR.wireMcqSetup(); PR.wireWritten(); PR.wireWrite(); PR.wirePapers(); MK.wireMock(); MK.wireEvaluate(); EN.wireVocab(); EN.wireNews();
+  PR.wireMcqSetup(); PR.wireWritten(); PR.wireWrite(); PR.wirePapers(); MK.wireMock(); MK.wireEvaluate(); EN.wireVocab(); EN.wireNews(); LBY.wireLibrary();
   renderTimerBar();
   const imp = $('#imp'); if (imp) imp.onchange = importBackup;
 }
@@ -454,6 +456,7 @@ document.addEventListener('click', async e => {
   if (await MK.mockAction(act, el)) { if (await RV.applyTestResults()) render(); return; }
   if (await RV.revisionAction(act, el)) return;
   if (await EN.englishAction(act, el)) return;
+  if (await LBY.libraryAction(act, el)) return;
   if (act === 'modal-close') return closeModal();
   if (act === 'task-start') {
     const tk = findTask(id); startTimer({ taskId: tk.id, unitId: tk.unitId, subject: tk.subject, kind: tk.kind, title: tk.title }); render();
@@ -592,7 +595,7 @@ async function importBackup(e) {
         if (!cur || (r._u || 0) > (cur._u || 0)) await db.putRaw(s, { ...r, _dirty: 1 });
       }
     }
-    await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await ensureSetup(); render(); toast('Backup restored ✓'); Sync.scheduleSync();
+    await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await LBY.loadLibrary(); await ensureSetup(); render(); toast('Backup restored ✓'); Sync.scheduleSync();
   } catch (err) { toast('⚠ ' + err.message); }
 }
 
@@ -603,10 +606,11 @@ async function boot() {
     addDays: L.addDays,
     logSession: async ({ minutes, kind, subject, title }) => { const r = await db.put('sessions', { id: uid(), date: today(), minutes, subject, unitId: null, kind, taskId: null, title }); S.sessions.push(r); },
     logRevision: id => { const u = UNIT[id]; openFinishDialog({ taskId: null, unitId: u.id, subject: u.subject, kind: 'revision', title: 'Revise: ' + u.title }, 30, false); } };
-  PR.initPractice(ctx); MK.initMock(ctx); RV.initRevision(ctx); EN.initEnglish(ctx);
+  PR.initPractice(ctx); MK.initMock(ctx); RV.initRevision(ctx); EN.initEnglish(ctx); LBY.initLibrary(ctx);
   await loadAll();
   await PR.loadPractice();
   await EN.loadEnglish();
+  await LBY.loadLibrary();
   await RV.applyTestResults();
   await ensureSetup();
   render();
@@ -615,7 +619,7 @@ async function boot() {
     const el = $('#sync-dot'); if (el) { el.className = 'sync-dot ' + st.status; el.title = 'Sync: ' + st.status; }
     const s2 = $('#sync-status'); if (s2 && route().name === 'settings') render();
   });
-  window.addEventListener('synced', async () => { await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await RV.applyTestResults(); await ensureSetup(); if (!$('#modal').hidden || ['write', 'mcq', 'mock', 'evaluate', 'vocab', 'news'].includes(route().name)) return; render(); });
+  window.addEventListener('synced', async () => { await loadAll(); await PR.loadPractice(); await EN.loadEnglish(); await LBY.loadLibrary(); await RV.applyTestResults(); await ensureSetup(); if (!$('#modal').hidden || ['write', 'mcq', 'mock', 'evaluate', 'vocab', 'news'].includes(route().name)) return; render(); });
   Sync.initSync();
   // New day while the app stays open
   let lastDay = today();

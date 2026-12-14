@@ -31,3 +31,6 @@ alter table public.records enable row level security;
 drop policy if exists "own rows" on public.records;
 create policy "own rows" on public.records
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Allow signed-in users to use the table through the app's API.
+grant select, insert, update, delete on public.records to authenticated;

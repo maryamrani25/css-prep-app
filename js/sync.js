@@ -2,7 +2,7 @@
 // without it. When configured and signed in, local changes are uploaded
 // and changes from your other devices are downloaded automatically
 // whenever the internet is available.
-import { db, STORES } from './db.js?v=2m5b';
+import { db, STORES } from './db.js?v=2m6';
 
 const CFG_KEY = 'css-sync-config';
 const PULL_KEY = 'css-sync-lastpull';
@@ -32,6 +32,14 @@ async function getClient() {
   const { createClient } = await import(SUPA_CDN);
   client = createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true } });
   return client;
+}
+
+// For the private file library: the signed-in Supabase client and user (or nulls).
+export async function getSupabase() {
+  const c = await getClient().catch(() => null);
+  if (!c) return { client: null, user: null };
+  const { data } = await c.auth.getSession();
+  return { client: c, user: data.session?.user || null };
 }
 
 export async function initSync() {

@@ -7,9 +7,9 @@
 //    pushed to the front of revision (revision due today).
 //  • "Mastered" only when the last N tests (Settings) are ALL ≥ mastery score.
 //  • Units never studied are not changed by tests; time spent never creates mastery.
-import { MCQS } from './qbank.js?v=2m5b';
-import { P } from './practice.js?v=2m5b';
-import * as L from './logic.js?v=2m5b';
+import { MCQS } from './qbank.js?v=2m6';
+import { P } from './practice.js?v=2m6';
+import * as L from './logic.js?v=2m6';
 
 let C = null;
 export function initRevision(ctx) { C = ctx; }

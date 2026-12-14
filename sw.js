@@ -1,9 +1,10 @@
 // Service worker: makes the app open and work with no internet.
 // When you publish a new version, change VERSION so phones fetch the update.
-const VERSION = 'css-prep-v2.0.0-m5b';
+// Only old app-shell caches are removed; the library's device copies are kept.
+const VERSION = 'css-prep-v2.0.0-m6';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/app.js?v=2m5b', './js/data.js?v=2m5b', './js/db.js?v=2m5b', './js/logic.js?v=2m5b', './js/sync.js?v=2m5b', './js/practice.js?v=2m5b', './js/qbank.js?v=2m5b', './js/mock.js?v=2m5b', './js/revision.js?v=2m5b', './js/english.js?v=2m5b', './js/ai.js?v=2m5b',
+  './js/app.js?v=2m6', './js/data.js?v=2m6', './js/db.js?v=2m6', './js/logic.js?v=2m6', './js/sync.js?v=2m6', './js/practice.js?v=2m6', './js/qbank.js?v=2m6', './js/mock.js?v=2m6', './js/revision.js?v=2m6', './js/english.js?v=2m6', './js/ai.js?v=2m6', './js/library.js?v=2m6',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 
@@ -12,7 +13,7 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('css-prep-v') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', e => {
