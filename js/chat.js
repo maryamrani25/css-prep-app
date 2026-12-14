@@ -1,7 +1,7 @@
 // AI chat panel (split screen on laptop, bottom sheet on mobile).
 // Uses the free Gemini key from Settings. Knows what is open on the current page.
 // Conversations are saved in the 'chats' store (synced privately to your account).
-import { askChat, ai } from './ai.js?v=4m';
+import { askChat, ai } from './ai.js?v=41';
 
 let C = null;
 export function initChat(ctx) { C = ctx; }

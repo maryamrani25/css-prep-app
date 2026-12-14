@@ -1,6 +1,7 @@
+import { groupsOf } from './groups.js?v=41';
 // Stage 2 (Mentor) — 6-month roadmap, daily planner v2, mentor guidance, test schedule.
 // Deterministic (works without AI or internet). Estimates are labelled as estimates.
-import * as L from './logic.js?v=4m';
+import * as L from './logic.js?v=41';
 
 export const TARGET_DAYS = 180;      // main target: 100% compulsory, 80% Computer Science
 export const CS_MAIN_PCT = 80;
@@ -125,6 +126,10 @@ export function buildPlan2(date, st, units, prog, sessions, subjects) {
   const add = t => { if (t.planned > 0) tasks.push({ done: false, doneMinutes: 0, steps: {}, ...t }); };
   const due = units.filter(u => ['due', 'improve'].includes(L.effectiveStatus(prog[u.id], date)))
     .sort((a, b) => (prog[a.id].status === 'improve' ? -1 : 0) - (prog[b.id].status === 'improve' ? -1 : 0) || (prog[a.id].nextRev || '').localeCompare(prog[b.id].nextRev || ''));
+  // Related-topic groups: once any topic of a group is started, its other
+  // not-started topics are picked first, so related topics are studied together.
+  const focus = new Set();
+  for (const u of units) { const p = prog[u.id]; if (p && p.status !== 'not') for (const g of groupsOf(u.id)) for (const x of g.units) focus.add(x); }
   for (const s of subjects) {
     const mins = st.hours?.[s.id] ?? 0; if (!mins) continue;
     if (type !== 'study') {
@@ -132,7 +137,8 @@ export function buildPlan2(date, st, units, prog, sessions, subjects) {
       continue;
     }
     const list = units.filter(u => u.subject === s.id);
-    const next = list.find(u => prog[u.id]?.status === 'learning') || list.find(u => !prog[u.id] || prog[u.id].status === 'not');
+    const fresh = u => !prog[u.id] || prog[u.id].status === 'not';
+    const next = list.find(u => prog[u.id]?.status === 'learning') || list.find(u => fresh(u) && focus.has(u.id)) || list.find(fresh);
     const rev = due.find(u => u.subject === s.id);
     if (next) add({ id: `${date}-${s.id}`, kind: 'learn', subject: s.id, unitId: next.id, title: next.title, planned: mins, revise: rev ? { id: rev.id, title: rev.title } : null });
     else add({ id: `${date}-${s.id}`, kind: 'practice', subject: s.id, unitId: rev?.id || null, title: `${s.name}: revision and past-paper practice`, planned: mins });

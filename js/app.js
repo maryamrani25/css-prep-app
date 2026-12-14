@@ -1,17 +1,18 @@
-import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=4m';
-import { db, requestPersistence, STORES } from './db.js?v=4m';
-import * as L from './logic.js?v=4m';
-import * as Sync from './sync.js?v=4m';
-import * as PR from './practice.js?v=4m';
-import * as MK from './mock.js?v=4m';
-import * as RV from './revision.js?v=4m';
-import * as EN from './english.js?v=4m';
-import * as LBY from './library.js?v=4m';
-import * as CHAT from './chat.js?v=4m';
-import * as FEED from './feed.js?v=4m';
-import * as P from './plan.js?v=4m';
-import { MCQS as QB_MCQS } from './qbank.js?v=4m';
-import { ai, detectModel } from './ai.js?v=4m';
+import { GROUPS, groupsOf, relatedOf } from './groups.js?v=41';
+import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=41';
+import { db, requestPersistence, STORES } from './db.js?v=41';
+import * as L from './logic.js?v=41';
+import * as Sync from './sync.js?v=41';
+import * as PR from './practice.js?v=41';
+import * as MK from './mock.js?v=41';
+import * as RV from './revision.js?v=41';
+import * as EN from './english.js?v=41';
+import * as LBY from './library.js?v=41';
+import * as CHAT from './chat.js?v=41';
+import * as FEED from './feed.js?v=41';
+import * as P from './plan.js?v=41';
+import { MCQS as QB_MCQS } from './qbank.js?v=41';
+import { ai, detectModel } from './ai.js?v=41';
 
 // ======================= state =======================
 // Active subjects = 6 compulsory + finalized optionals (rebuilt when settings change)
@@ -333,24 +334,51 @@ views.syllabus = () => {
   const comp = L.syllabusCompletion(UNITS, S.prog);
   return `<div class="wrap"><h1>My Subjects</h1><p class="sub">Official FPSC syllabus (CE-2016). Progress counts only practiced and completed topics.</p>
   <div class="sgrid">${SUBJECTS.map(s => { const b = comp.by[s.id]; return `<a class="sc" href="#/subject/${s.id}"><div class="row between"><b>${s.icon} ${esc(s.name)}</b>${s.optional ? '<span class="tag">optional</span>' : ''}</div><div class="bar2"><i style="width:${b.pct}%;background:${s.color}"></i></div><span class="muted sm">${b.done} of ${b.units} topics · ${b.pct}%</span></a>`; }).join('')}</div>
-  <a class="mini link" href="#/optional">Other optional subjects (not finalized) →</a></div>`;
+  <a class="mini link" href="#/groups">🔗 Study groups — related topics across papers (${GROUPS.length}) →</a></div>`;
 };
 views.subjects = views.syllabus;
 
-views.subject = (id) => {
+// ---------- Study groups (related topics across papers) ----------
+const gStat = g => { const us = g.units.filter(x => UNITS.some(u => u.id === x)); return { us, done: us.filter(x => L.isCovered(S.prog[x])).length, started: us.filter(x => S.prog[x] && S.prog[x].status !== 'not').length }; };
+views.groups = () => `<div class="wrap"><a href="#/subjects" class="back">← My Subjects</a><h1>🔗 Study groups</h1>
+  <p class="sub">Related topics from different papers, joined so one reading covers several papers. Every syllabus topic is in at least one group. The daily plan picks topics from groups you have started.</p>
+  ${GROUPS.map(g => { const st = gStat(g); const pct = st.us.length ? Math.round(st.done / st.us.length * 100) : 0;
+    const subs = [...new Set(st.us.map(x => SUBJ[UNITS.find(u => u.id === x).subject].short))].join(' · ');
+    return `<a class="pl-row" href="#/group/${g.n}"><span class="tag">${g.n}</span><div class="grow"><b>${esc(g.name)}</b><div class="muted sm">${esc(subs)}</div><div class="bar2"><i style="width:${pct}%"></i></div></div><span class="sm">${st.done}/${st.us.length}</span></a>`; }).join('')}</div>`;
+views.group = n => {
+  const g = GROUPS.find(x => x.n === +n); if (!g) return views.groups();
+  const st = gStat(g), t = today();
+  const rows = st.us.map(x => { const u = UNITS.find(v => v.id === x), p = S.prog[x], es = L.effectiveStatus(p, t);
+    return `<a class="mini link" href="${ulink(x)}"><span class="tk-dot" style="background:${SUBJ[u.subject].color}"></span><span class="grow"><b>${esc(SUBJ[u.subject].short)}</b> · ${esc(u.title)}<div class="muted sm">${esc(u.topicRef)} · ${esc(u.topic)}</div></span><span class="pill st-${es}">${L.STATUS[es] || es}</span></a>`; }).join('');
+  const prev = GROUPS.find(x => x.n === g.n - 1), next = GROUPS.find(x => x.n === g.n + 1);
+  return `<div class="wrap"><a href="#/groups" class="back">← Study groups</a><h1>Group ${g.n}: ${esc(g.name)}</h1>
+  <p class="sub">${st.done} of ${st.us.length} topics completed · ${st.started} started. Study these together: notes from one help the others.</p>${rows}
+  <div class="row between" style="margin-top:16px">${prev ? `<a class="btn sm" href="#/group/${prev.n}">← Group ${prev.n}</a>` : '<span></span>'}${next ? `<a class="btn sm" href="#/group/${next.n}">Group ${next.n} →</a>` : '<span></span>'}</div></div>`;
+};
+
+const UNAME = id => { const u = UNITS.find(x => x.id === id); return u ? `${SUBJ[u.subject].short}: ${u.title.split(/[:(;]/)[0].trim().slice(0, 50)}` : id; };
+const ulink = id => { const u = UNITS.find(x => x.id === id); return u ? `#/subject/${u.subject}/${u.id}` : '#/groups'; };
+const relHTML = uid => { const gs = groupsOf(uid); if (!gs.length) return '';
+  const rel = relatedOf(uid).filter(x => UNITS.some(u => u.id === x));
+  return `<div class="rel">${gs.map(g => `<a class="tag okt" href="#/group/${g.n}">Group ${g.n}: ${esc(g.name)}</a>`).join('')}${rel.map(x => `<a class="tag" href="${ulink(x)}">${L.isCovered(S.prog[x]) ? '✓ ' : ''}${esc(UNAME(x))}</a>`).join('')}</div>`; };
+views.subject = (arg) => {
+  const [id, focus] = String(arg || '').split('/');
   const s = SUBJ[id]; if (!s) return views.syllabus();
+  if (focus) { const fu = UNITS.find(u => u.id === focus); if (fu) OPEN.add(fu.topicId); }
+  const fi = focus ? UNITS.findIndex(u => u.id === focus) : -1;
+  const nav = fi < 0 ? '' : `<div class="card row between"><a class="btn sm" href="${fi > 0 ? ulink(UNITS[fi - 1].id) : '#/subjects'}">← Previous topic</a><a class="btn sm" href="#/groups">🔗 Study groups</a><a class="btn sm" href="${fi < UNITS.length - 1 ? ulink(UNITS[fi + 1].id) : '#/subjects'}">Next topic →</a></div>`;
   const t = today(), comp = L.syllabusCompletion(UNITS, S.prog).by[id];
   const topics = s.topics.map(tp => {
     const us = UNITS.filter(u => u.topicId === tp.id);
     const cov = us.filter(u => L.isCovered(S.prog[u.id])).length;
     const rows = us.map(u => { const p = S.prog[u.id], st = L.effectiveStatus(p, t);
-      return `<div class="unit"><div class="unit-main"><div class="unit-title">${esc(u.title)}</div><div class="unit-meta">${fmtMin(p?.minutes || 0)} studied${p?.nextRev && L.isCovered(p) ? ' · revise ' + p.nextRev : ''}</div></div>
+      return `<div class="unit ${u.id === focus ? 'focus' : ''}" id="u-${u.id}"><div class="unit-main"><div class="unit-title">${esc(u.title)}</div><div class="unit-meta">${fmtMin(p?.minutes || 0)} studied${p?.nextRev && L.isCovered(p) ? ' · revise ' + p.nextRev : ''}</div>${relHTML(u.id)}</div>
         <div class="unit-act"><select data-act="set-status" data-id="${u.id}" class="st-sel st-${st}" aria-label="Status">${L.MANUAL_STATUSES.map(k => `<option value="${k}" ${p?.status === k || (!p && k === 'not') ? 'selected' : ''}>${L.STATUS[k]}</option>`).join('')}${p?.status === 'mastered' ? '<option value="mastered" selected>Completed</option>' : ''}</select>
         <button class="btn sm" data-act="unit-start" data-id="${u.id}" title="Study now">▶</button><button class="btn sm ${S.notes[u.id]?.text ? 'has' : ''}" data-act="note" data-id="${u.id}" title="Notes">📝</button></div></div>`; }).join('');
     return `<details class="topic" data-topic="${tp.id}" ${OPEN.has(tp.id) ? 'open' : ''}><summary><span class="grow">${esc(tp.ref)} · ${esc(tp.title)}</span><span class="muted sm">${cov}/${us.length}</span></summary>${rows}</details>`;
   }).join('');
   return `<div class="wrap"><a href="#/subjects" class="back">← My Subjects</a><h1>${s.icon} ${esc(s.name)}</h1>
-  <p class="sub">${comp.pct}% complete · ${comp.done} of ${comp.units} topics · FPSC syllabus ${s.pages}</p>${topics}
+  <p class="sub">${comp.pct}% complete · ${comp.done} of ${comp.units} topics · FPSC syllabus ${s.pages}</p>${nav}${topics}
   <p class="muted sm">Statuses: Not Started → Learning → Practiced → Ready for Revision → Completed (after passing a test). "Needs Improvement" is set by weak test results.</p></div>`;
 };
 
@@ -433,7 +461,7 @@ views.settings = () => {
   ${grp('💾', 'Backup', '', `<p class="muted sm">Download everything (progress, notes, tests, plans) as one file.</p><div class="row gap"><button class="btn" data-act="export">Download backup</button><label class="btn">Restore backup<input type="file" id="imp" accept=".json" hidden></label></div>`)}
   </div>
   <div class="lbl">ABOUT</div>
-  <div class="setg">${grp('ℹ️', 'About this app', 'v4', `<p class="muted sm">CSS Prep v4 (Mentor). Syllabus: ${esc(SOURCE)}. ${UNITS.length} topics in ${SUBJECTS.length} subjects.</p><button class="btn danger sm" data-act="reset">Erase all data on this device</button>`)}</div></div>`;
+  <div class="setg">${grp('ℹ️', 'About this app', 'v4.2', `<p class="muted sm">CSS Prep v4.2. Syllabus: ${esc(SOURCE)}. ${UNITS.length} topics in ${SUBJECTS.length} subjects.</p><button class="btn danger sm" data-act="reset">Erase all data on this device</button>`)}</div></div>`;
 };
 
 
@@ -472,14 +500,14 @@ function route() {
 function render() {
   const r = route();
   $('#view').innerHTML = views[r.name](r.arg);
-  const NAVMAP = { subject: 'subjects', syllabus: 'subjects', optional: 'subjects', plan: 'progress', analytics: 'progress', vocab: 'english', vocabpractice: 'english', news: 'resources', feed: 'resources' };
+  const NAVMAP = { group: 'subjects', groups: 'subjects', subject: 'subjects', syllabus: 'subjects', optional: 'subjects', plan: 'progress', analytics: 'progress', vocab: 'english', vocabpractice: 'english', news: 'resources', feed: 'resources' };
   const navName = NAVMAP[r.name] || (['library', 'revision', 'resources', 'english', 'progress', 'settings', 'today', 'more'].includes(r.name) ? r.name : PRACTICE_VIEWS.includes(r.name) ? 'practice' : r.name);
   document.querySelectorAll('[data-view]').forEach(a => a.classList.toggle('active', a.dataset.view === navName));
   PR.wireMcqSetup(); PR.wireWritten(); PR.wireWrite(); PR.wirePapers(); MK.wireMock(); MK.wireEvaluate(); EN.wireVocab(); EN.wireNews(); LBY.wireLibrary(); FEED.wireFeed();
   renderTimerBar();
   const imp = $('#imp'); if (imp) imp.onchange = importBackup;
 }
-window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); CHAT.renderChat(); });
+window.addEventListener('hashchange', () => { render(); const f = document.querySelector('.unit.focus'); f ? f.scrollIntoView({ block: 'center' }) : window.scrollTo(0, 0); CHAT.renderChat(); });
 
 // ======================= actions =======================
 const findTask = id => S.plans[id.slice(0, 10)]?.tasks.find(t => t.id === id);

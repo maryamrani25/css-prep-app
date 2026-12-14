@@ -230,3 +230,6 @@ body.chat-open .chat{transform:none} body.chat-open main{margin-right:var(--chat
 }
 .tk-steps label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
 .tk-steps input{width:auto;margin:5px 0 0;flex-shrink:0}
+
+.rel{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.rel a.tag{text-decoration:none}
+.unit.focus{background:var(--soft);border-radius:8px;padding:10px 8px}
