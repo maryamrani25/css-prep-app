@@ -14,19 +14,40 @@ export const ai = {
   ready: () => !!localStorage.getItem(KEY),
 };
 
-// Pick an available "flash" text model automatically (model names change over time).
-export async function detectModel() {
+// Model names and free quotas change over time. We try the user's last working
+// model, then Google's "-latest" aliases, then other flash models from the list.
+// A model is skipped if it has no free quota ("limit: 0"), is retired (404) or overloaded (503).
+const PREFERRED = ['gemini-flash-lite-latest', 'gemini-flash-latest'];
+async function listFlash() {
   const r = await fetch(`${BASE}/models?pageSize=200&key=${encodeURIComponent(ai.key())}`);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(explain(r.status, j));
-  const ok = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+  return (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
     .map(m => m.name.replace('models/', ''))
-    .filter(n => /flash/.test(n) && !/(image|tts|audio|live|embedding|thinking-exp|lite-preview)/.test(n));
-  const stable = ok.filter(n => !/(preview|exp)/.test(n));
-  const pick = (stable.length ? stable : ok).sort().reverse()[0];
-  if (!pick) throw new Error('No suitable free Gemini model found for this key.');
-  localStorage.setItem(MODEL, pick);
-  return pick;
+    .filter(n => /flash/.test(n) && !/(image|tts|audio|live|embedding|transcribe|computer-use|robotics|preview|exp)/.test(n));
+}
+async function tryModel(model, body) {
+  const r = await fetch(`${BASE}/models/${model}:generateContent?key=${encodeURIComponent(ai.key())}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  const msg = j?.error?.message || '';
+  const skip = r.status === 404 || r.status === 503 || (r.status === 429 && /limit: 0\b/.test(msg));
+  return { r, j, skip };
+}
+async function generate(body) {
+  const listed = await listFlash().catch(e => { throw e; });
+  const order = [...new Set([ai.model(), ...PREFERRED.filter(m => listed.includes(m)), ...listed.sort().reverse()].filter(Boolean))];
+  let last = null;
+  for (const m of order.slice(0, 8)) {
+    const res = await tryModel(m, body);
+    if (res.r.ok) { localStorage.setItem(MODEL, m); return res.j; }
+    last = res;
+    if (!res.skip) break; // real error (bad key, normal rate limit): stop
+  }
+  throw new Error(last ? explain(last.r.status, last.j) : 'No free Gemini model available for this key.');
+}
+export async function detectModel() {
+  await generate({ contents: [{ role: 'user', parts: [{ text: 'Reply OK' }] }], generationConfig: { maxOutputTokens: 5 } });
+  return ai.model();
 }
 
 function explain(status, j) {
@@ -42,12 +63,8 @@ function explain(status, j) {
 export async function askAI(prompt, { json = false, temperature = 0.3 } = {}) {
   if (!ai.ready()) throw new Error('Gemini is not set up. Add your free key in Settings → AI helper.');
   if (!navigator.onLine) throw new Error('You are offline. Gemini needs internet.');
-  let model = ai.model() || await detectModel();
   const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature, ...(json ? { responseMimeType: 'application/json' } : {}) } };
-  let r = await fetch(`${BASE}/models/${model}:generateContent?key=${encodeURIComponent(ai.key())}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 404) { model = await detectModel(); r = await fetch(`${BASE}/models/${model}:generateContent?key=${encodeURIComponent(ai.key())}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(explain(r.status, j));
+  const j = await generate(body);
   const text = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
   if (!text) throw new Error('Gemini returned an empty answer (it may have been blocked). Try rephrasing.');
   if (!json) return text;

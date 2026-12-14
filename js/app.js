@@ -1,12 +1,12 @@
-import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=2m5';
-import { db, requestPersistence, STORES } from './db.js?v=2m5';
-import * as L from './logic.js?v=2m5';
-import * as Sync from './sync.js?v=2m5';
-import * as PR from './practice.js?v=2m5';
-import * as MK from './mock.js?v=2m5';
-import * as RV from './revision.js?v=2m5';
-import * as EN from './english.js?v=2m5';
-import { ai, detectModel } from './ai.js?v=2m5';
+import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=2m5b';
+import { db, requestPersistence, STORES } from './db.js?v=2m5b';
+import * as L from './logic.js?v=2m5b';
+import * as Sync from './sync.js?v=2m5b';
+import * as PR from './practice.js?v=2m5b';
+import * as MK from './mock.js?v=2m5b';
+import * as RV from './revision.js?v=2m5b';
+import * as EN from './english.js?v=2m5b';
+import { ai, detectModel } from './ai.js?v=2m5b';
 
 // ======================= state =======================
 // Active subjects = 6 compulsory + finalized optionals (rebuilt when settings change)
