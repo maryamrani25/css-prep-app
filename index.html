@@ -13,14 +13,26 @@
 </head>
 <body>
 <div class="app">
-  <nav class="nav">
-    <div class="brand"><span class="logo">🎓</span><span>CSS Prep</span><span id="sync-dot" class="sync-dot off" title="Sync"></span></div>
-    <a href="#/today" data-view="today"><span>🏠</span><em>Today</em></a>
-    <a href="#/syllabus" data-view="syllabus"><span>📚</span><em>Syllabus</em></a>
-    <a href="#/practice" data-view="practice"><span>✍️</span><em>Practice</em></a>
-    <a href="#/progress" data-view="progress"><span>📈</span><em>Progress</em></a>
-    <a href="#/optional" data-view="optional"><span>🧭</span><em>Optionals</em></a>
-    <a href="#/settings" data-view="settings"><span>⚙️</span><em>Settings</em></a>
+  <nav class="side" aria-label="Main">
+    <div class="brand">CSS Prep<span id="sync-dot" class="sync-dot off" title="Sync"></span></div>
+    <a href="#/today" data-view="today" class="nv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg><span>Today</span></a>
+    <a href="#/subjects" data-view="subjects" class="nv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg><span>My Subjects</span></a>
+    <a href="#/practice" data-view="practice" class="nv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg><span>Learn &amp; Practice</span></a>
+    <a href="#/library" data-view="library" class="nv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5a2 2 0 012-2h12v18H6a2 2 0 01-2-2z"/></svg><span>My Library</span></a>
+    <a href="#/resources" data-view="resources" class="nv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg><span>Daily Resources</span></a>
+    <a href="#/english" data-view="english" class="nv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M9 6v12M14 18l4-10 4 10M15.5 14h5"/></svg><span>English Lab</span></a>
+    <a href="#/revision" data-view="revision" class="nv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 00-15-4M4 13a8 8 0 0015 4M20 4v5h-5M4 20v-5h5"/></svg><span>Revision</span></a>
+    <a href="#/progress" data-view="progress" class="nv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>My Progress</span></a>
+    <a href="#/settings" data-view="settings" class="nv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.8 1.2V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-2.9-1.2l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00-1.2-2.9H3a2 2 0 110-4h.1a1.7 1.7 0 001.2-2.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 002.9-1.2V3a2 2 0 114 0v.1a1.7 1.7 0 002.9 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 001.2 2.9H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><span>Settings</span></a>
+    <div class="spacer"></div>
+    <button class="ask" data-act="chat-open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 01-11.6 7.1L3 21l1.9-6.4A8 8 0 1121 12z"/></svg><span>Ask Mentor</span></button>
+  </nav>
+  <nav class="bottom" aria-label="Main">
+    <a href="#/today" data-view="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg><span>Today</span></a>
+    <a href="#/subjects" data-view="subjects"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg><span>Subjects</span></a>
+    <a href="#/practice" data-view="practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg><span>Practice</span></a>
+    <button data-act="chat-open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 01-11.6 7.1L3 21l1.9-6.4A8 8 0 1121 12z"/></svg><span>Mentor</span></button>
+    <a href="#/more" data-view="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span>More</span></a>
   </nav>
   <main id="view"><div class="loading">Loading your preparation…</div></main>
 </div>
@@ -29,6 +41,6 @@
 <div id="toasts"></div>
 <div id="confetti"></div>
 <noscript>Please enable JavaScript to use CSS Prep.</noscript>
-<script type="module" src="js/app.js?v=3ui"></script>
+<script type="module" src="js/app.js?v=4m"></script>
 </body>
 </html>

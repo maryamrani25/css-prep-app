@@ -1,16 +1,17 @@
-import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=3ui';
-import { db, requestPersistence, STORES } from './db.js?v=3ui';
-import * as L from './logic.js?v=3ui';
-import * as Sync from './sync.js?v=3ui';
-import * as PR from './practice.js?v=3ui';
-import * as MK from './mock.js?v=3ui';
-import * as RV from './revision.js?v=3ui';
-import * as EN from './english.js?v=3ui';
-import * as LBY from './library.js?v=3ui';
-import * as CHAT from './chat.js?v=3ui';
-import * as FEED from './feed.js?v=3ui';
-import { MCQS as QB_MCQS } from './qbank.js?v=3ui';
-import { ai, detectModel } from './ai.js?v=3ui';
+import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=4m';
+import { db, requestPersistence, STORES } from './db.js?v=4m';
+import * as L from './logic.js?v=4m';
+import * as Sync from './sync.js?v=4m';
+import * as PR from './practice.js?v=4m';
+import * as MK from './mock.js?v=4m';
+import * as RV from './revision.js?v=4m';
+import * as EN from './english.js?v=4m';
+import * as LBY from './library.js?v=4m';
+import * as CHAT from './chat.js?v=4m';
+import * as FEED from './feed.js?v=4m';
+import * as P from './plan.js?v=4m';
+import { MCQS as QB_MCQS } from './qbank.js?v=4m';
+import { ai, detectModel } from './ai.js?v=4m';
 
 // ======================= state =======================
 // Active subjects = 6 compulsory + finalized optionals (rebuilt when settings change)
@@ -59,8 +60,15 @@ async function ensureSetup() {
   for (let d = S.settings.startDate; d < t; d = L.addDays(d, 1)) {
     if (!S.plans[d]) { const p = L.missedPlan(d, S.settings, SUBJECTS); S.plans[d] = await db.put('plans', p); }
   }
+  // v4 (Mentor): revision now happens inside each subject's time; rebuild today once.
+  if (!S.settings.m4) {
+    S.settings.m4 = true; S.settings.revisionMin = 0;
+    S.settings = await db.put('meta', S.settings);
+    const tp = S.plans[t];
+    if (tp && tp.v !== 2 && !tp.tasks.some(x => x.done)) delete S.plans[t];
+  }
   if (!S.plans[t] || (S.plans[t].missed && !S.plans[t].tasks.length)) {
-    const p = L.buildPlan(t, S.settings, UNITS, S.prog, S.sessions, SUBJECTS);
+    const p = P.buildPlan2(t, S.settings, UNITS, S.prog, S.sessions, SUBJECTS);
     S.plans[t] = await db.put('plans', p);
   }
 }
@@ -97,7 +105,7 @@ async function completeWork({ taskId, unitId, subject, kind, title, minutes, fin
   minutes = Math.max(1, Math.round(minutes));
   const sess = await db.put('sessions', { id: uid(), date: t, minutes, subject: subject || null, unitId: unitId || null, kind, taskId: taskId || null, title });
   S.sessions.push(sess);
-  let xpMsg = `+${minutes} XP`;
+  let xpMsg = '';
 
   if (taskId) {
     const plan = S.plans[taskId.slice(0, 10)];
@@ -111,27 +119,27 @@ async function completeWork({ taskId, unitId, subject, kind, title, minutes, fin
       p.revStage = (p.revStage || 0) + 1;
       p.lastRev = t;
       p.nextRev = L.addDays(t, L.REV_GAPS[Math.min(p.revStage, L.REV_GAPS.length - 1)]);
-      xpMsg += ' · +10 revision';
+      xpMsg = ' · next revision ' + p.nextRev;
     } else {
       if (p.status === 'not') p.status = 'learning';
-      if (finishedUnit) { p.status = 'done'; p.completedAt = t; p.revStage = 0; p.testTs = Date.now(); p.nextRev = L.addDays(t, L.REV_GAPS[0]); xpMsg += ' · +25 unit done'; celebrate(); }
+      if (finishedUnit) { p.status = 'done'; p.completedAt = t; p.revStage = 0; p.testTs = Date.now(); p.nextRev = L.addDays(t, L.REV_GAPS[0]); xpMsg = ' · topic marked Practiced'; celebrate(); }
     }
     S.prog[unitId] = await db.put('progress', p);
   }
-  toast(`✨ Saved ${fmtMin(minutes)} — ${xpMsg}`);
+  toast(`Saved ${fmtMin(minutes)}${xpMsg}`);
   Sync.scheduleSync();
   render();
 }
 
-function openFinishDialog(info, minutesDefault, fromTimer) {
+function openFinishDialog(info, minutesDefault, fromTimer, finishDefault = false) {
   const u = info.unitId ? UNIT[info.unitId] : null;
   const canFinishUnit = u && info.kind !== 'revision';
   modal(`<h3>Save study time</h3>
     <p class="muted">${esc(info.title)}</p>
     <label class="field">Minutes actually studied
       <input type="number" id="f-min" min="1" max="600" value="${Math.max(1, Math.round(minutesDefault))}"></label>
-    ${fromTimer ? '' : '<p class="hint">Enter only the real time you studied — your streak and percentages depend on it.</p>'}
-    ${canFinishUnit ? `<label class="check"><input type="checkbox" id="f-fin"> I have finished this unit (mark <b>Completed</b> and schedule revision)</label>` : ''}
+    ${fromTimer ? '' : '<p class="hint">Enter only the real time you studied (breaks not included).</p>'}
+    ${canFinishUnit ? `<label class="check"><input type="checkbox" id="f-fin" ${finishDefault ? 'checked' : ''}> I have completed the learning and practice for this topic (it becomes <b>Practiced</b>, revision is scheduled, and a topic test unlocks <b>Completed</b>)</label>` : ''}
     ${info.kind === 'revision' ? '<p class="hint">Next revision will be scheduled automatically (1 → 3 → 7 → 21 → 45 days).</p>' : ''}
     <div class="row end"><button class="btn ghost" data-act="modal-close">Cancel</button><button class="btn primary" id="f-save">Save</button></div>`);
   $('#f-save').onclick = async () => {
@@ -209,231 +217,225 @@ const PRACTICE_VIEWS = ['practice', 'mcq', 'written', 'write', 'answers', 'paper
 const OPEN = new Set(); // topics the user has expanded (kept open across re-renders)
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.topic) d.open ? OPEN.add(d.dataset.topic) : OPEN.delete(d.dataset.topic); }, true);
 
+// ---------- Today (mentor) ----------
+const TOPEN = new Set();
+function guideCtx() {
+  return {
+    pastQs: tp => PR.P.papers.flatMap(p => p.questions.map((q, i) => ({ q, i, p }))).filter(x => x.q.topicId === tp).map(x => ({ label: `${SUBJ[x.p.subject]?.short || x.p.subject} ${x.p.year} Q${x.q.no}`, id: `pp-${x.p.id}-${x.i}` })),
+    mcqCount: tp => QB_MCQS.filter(q => q.topic === tp).length,
+    libFor: tp => LBY.LB.items.filter(f => f.type === 'file' && f.topic === tp),
+    essaySessions: S.sessions.filter(x => x.subject === 'ESSAY').length,
+  };
+}
+function taskCard(tk, gctx) {
+  const s = tk.subject ? SUBJ[tk.subject] : null, u = tk.unitId ? UNIT[tk.unitId] : null;
+  const running = timer.get(), isRun = running && running.taskId === tk.id;
+  const head = `<div class="tk-h" data-act="tk-toggle" data-id="${tk.id}"><span class="tk-dot" style="background:${s ? s.color : '#A8A29E'}"></span>
+    <div class="grow"><div class="tk-s">${s ? esc(s.name) : { news: 'Daily reading', vocab: 'English', review: 'Review', revision: 'Revision' }[tk.kind] || ''}${u ? ' · ' + esc(u.topicRef) : ''}</div>
+    <div class="tk-n">${esc(tk.title)}</div></div>
+    <span class="tk-d">${tk.done ? '✓ ' + fmtMin(tk.doneMinutes) : isRun ? '● running' : fmtMin(tk.planned)}</span><span class="tk-chev">›</span></div>`;
+  if (!TOPEN.has(tk.id)) return `<div class="tk ${tk.done ? 'done' : ''}">${head}</div>`;
+  let body;
+  if (tk.kind === 'news' || tk.kind === 'vocab') {
+    body = `<p class="tk-p">${tk.kind === 'news' ? 'Read today\'s items in Daily Resources and write short notes (facts, source, date).' : 'Practise the words that are due, then add new ones from your reading.'}</p>
+      <div class="tk-btns"><a class="btn" href="#/${tk.kind === 'news' ? 'resources' : 'english'}">Open</a>${tk.done ? '' : `<button class="btn p" data-act="task-start" data-id="${tk.id}">▶ Start</button><button class="btn" data-act="task-done" data-id="${tk.id}">✓ Done</button>`}</div>`;
+  } else {
+    const g = s ? P.guide(tk, u, s, gctx) : { learn: tk.title, why: '', steps: [], resources: [], practice: '', done: '' };
+    const steps = g.steps.map((x, i) => `<li class="${x.brk ? 'brk' : ''}"><label><input type="checkbox" data-act="tk-step" data-id="${tk.id}" data-i="${i}" ${tk.steps?.[i] ? 'checked' : ''}>${esc(x.t)} <span class="muted">(${x.m} min${x.brk ? ', not counted' : ''})</span></label></li>`).join('');
+    const res = g.resources.map(r => `<button class="res" data-act="res-open" data-kind="${r.kind}" data-id="${r.id}">${r.kind === 'lib' ? '📗' : '📄'} ${esc(r.label)}${r.kind === 'pp' ? ' <span class="tag">Past paper · CSPs</span>' : ''}</button>`).join('');
+    const testable = tk.kind === 'weeklytest' || tk.kind === 'monthlytest' || (u && gctx.mcqCount(u.topicId));
+    body = `<div class="tk-sec"><h4>What you need to learn</h4><p>${esc(g.learn)}</p></div>
+      ${g.why ? `<div class="tk-sec"><h4>Why it matters</h4><p>${esc(g.why)} <span class="tag off">Official FPSC syllabus</span></p></div>` : ''}
+      ${steps ? `<div class="tk-sec"><h4>How to prepare</h4><ol class="tk-steps">${steps}</ol></div>` : ''}
+      <div class="tk-sec"><h4>Resources</h4>${res || '<p class="muted sm">No linked material yet. Link a library file to this topic (My Library → ✎), or ask the Mentor.</p>'}
+        <button class="res" data-act="chat-open">💬 Ask the Mentor to explain this topic</button></div>
+      ${g.practice ? `<div class="tk-sec"><h4>Practice</h4><p>${esc(g.practice)}</p></div>` : ''}
+      ${g.done ? `<div class="tk-sec"><h4>Done when</h4><p>${esc(g.done)}</p></div>` : ''}
+      <div class="tk-btns">${tk.done ? `<button class="btn" data-act="task-more" data-id="${tk.id}">＋ Add time</button>` : isRun ? '<span class="tag op">Timer running</span>' : `<button class="btn p" data-act="task-start" data-id="${tk.id}">▶ Start study</button>`}
+        ${tk.done ? '' : `<button class="btn" data-act="task-complete" data-id="${tk.id}">✓ Mark complete</button>`}
+        ${testable ? `<button class="btn" data-act="task-test" data-id="${tk.id}">📝 ${tk.kind === 'monthlytest' ? 'Start monthly test' : tk.kind === 'weeklytest' ? 'Start weekly test' : 'Topic test'}</button>` : ''}
+        ${u ? `<button class="btn" data-act="note" data-id="${u.id}">📝 Notes</button>` : ''}
+        ${tk.done ? '' : `<button class="btn ghost-x" data-act="task-edit" data-id="${tk.id}" title="Change time or remove">⋯</button>`}</div>`;
+  }
+  return `<div class="tk open ${tk.done ? 'done' : ''}">${head}<div class="tk-b">${body}</div></div>`;
+}
+
 views.today = () => {
-  const C = computed(), plan = S.plans[C.t];
-  const name = S.settings.name ? `, ${esc(S.settings.name)}` : '';
+  const t = today(), plan = S.plans[t];
   const hr = new Date().getHours();
   const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
-  const running = timer.get();
-  const taskHtml = plan.tasks.map(tk => {
-    const s = tk.subject ? SUBJ[tk.subject] : null;
-    const kindLbl = { learn: 'Learn', revision: 'Revision', news: 'Newspaper · separate', vocab: 'Vocabulary · separate', review: 'Review', practice: 'Practice' }[tk.kind];
-    const isRun = running && running.taskId === tk.id;
-    return `<div class="task ${tk.done ? 'done' : ''}" style="--c:${s ? s.color : '#94A3B8'}">
-      <div class="task-icon">${s ? s.icon : { news: '📰', vocab: '🔤' }[tk.kind] || '🧠'}</div>
-      <div class="task-main">
-        <div class="task-meta">${s ? esc(s.short) : 'General'} · ${kindLbl} · planned ${fmtMin(tk.planned)}</div>
-        <div class="task-title">${esc(tk.title)}</div>
-        ${tk.unitId ? `<div class="task-ref">${esc(UNIT[tk.unitId].ref)}</div>` : ''}
-        ${tk.done ? `<div class="task-ok">✓ ${fmtMin(tk.doneMinutes)} studied</div>` : ''}
-      </div>
-      <div class="task-act">
-        ${tk.done ? `<button class="btn ghost sm" data-act="task-more" data-id="${tk.id}" title="Add more time">＋</button>`
-        : isRun ? '<span class="pill live">Running</span>'
-        : (tk.kind === 'vocab' || tk.kind === 'news') ? `<a class="btn ghost sm" href="#/${tk.kind}">Open</a><button class="btn primary sm" data-act="task-start" data-id="${tk.id}">▶ Start</button>
-           <button class="btn ghost sm" data-act="task-done" data-id="${tk.id}" title="Already done — enter time">✓</button>`
-        : `<button class="btn primary sm" data-act="task-start" data-id="${tk.id}">▶ Start</button>
-           <button class="btn ghost sm" data-act="task-done" data-id="${tk.id}" title="Already studied — enter time">✓</button>
-           <button class="btn ghost sm" data-act="task-edit" data-id="${tk.id}" title="Edit or remove this task">✎</button>`}
-      </div></div>`;
-  }).join('');
-  const doneCount = plan.tasks.filter(x => x.done).length;
-
-  return `
-  <section class="hero">
-    <div>
-      <div class="muted">${greet}${name} 👋</div>
-      <h1>Today's mission</h1>
-      <div class="muted">${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} · ${esc(S.settings.examLabel)} preparation</div>
-    </div>
-    <div class="streak ${C.streak.todayDone ? 'lit' : ''}">
-      <div class="flame">🔥</div><div><b>${C.streak.current}</b> day streak</div>
-      <div class="muted sm">${C.streak.todayDone ? 'Today counted ✓' : `${fmtMin(Math.max(0, S.settings.streakMin - C.streak.todayMinutes))} more study to keep it`}</div>
-    </div>
-  </section>
-
-  <section class="card level">
-    <div class="lvl-badge">Lv ${C.lvl.level}</div>
-    <div class="grow"><div class="row between"><b>${L.levelTitle(C.lvl.level)}</b><span class="muted sm">${C.lvl.into} / ${C.lvl.need} XP</span></div>
-    ${bar(C.lvl.into / C.lvl.need * 100, 'linear-gradient(90deg,#0F9D8A,#F59E0B)')}</div>
-  </section>
-
-  <section class="rings card">
-    ${ring(C.day.pct, 'Today', `${fmtMin(C.day.done)} / ${fmtMin(C.day.planned)}`, '#0F9D8A')}
-    ${ring(C.week.pct, 'This week', `${fmtMin(C.week.done)} / ${fmtMin(C.week.planned)}`, '#16A34A')}
-    ${ring(C.month.pct, 'This month', `${fmtMin(C.month.done)} / ${fmtMin(C.month.planned)}`, '#F59E0B')}
-    ${ring(C.comp.pct, 'Syllabus', `target ${C.target}%`, '#2563EB')}
-  </section>
-
-  <section>
-    ${FEED.feedCard()}
-    ${(() => { const n = UNITS.filter(u => ['due', 'improve'].includes(L.effectiveStatus(S.prog[u.id], C.t))).length; return n ? `<a class="card note revchip" href="#/revision">🔁 <b>${n}</b> unit(s) need revision or improvement → open Revision Center</a>` : ''; })()}
-    <div class="row between"><h2>Today's plan <span class="muted sm">${doneCount}/${plan.tasks.length} done</span></h2>
-      <div class="row gap"><button class="btn ghost sm" data-act="log-open">＋ Log other study</button>
-      <button class="btn ghost sm" data-act="replan" title="Rebuild unfinished tasks">↻ Re-plan</button></div></div>
-    <div class="tasks">${taskHtml}</div>
-    <div class="card plansum"><div><b>Planned today:</b> ${fmtMin(C.day.planned)}</div><div><b>Logged today:</b> ${fmtMin(C.streak.todayMinutes)}</div><div><b>Counted toward plan:</b> ${fmtMin(C.day.done)}</div></div>
-    <p class="hint">Planned time excludes breaks. Percentages count only time marked as studied on planned tasks (each task capped at its planned time). Change hours per subject in Settings; ✎ edits or removes a task for today only.</p>
-  </section>`;
+  const name = S.settings.name ? `, ${esc(S.settings.name)}` : '';
+  const comp = plan.tasks.filter(x => ['learn', 'practice', 'weeklytest', 'monthlytest'].includes(x.kind) && x.subject && !SUBJ[x.subject]?.optional);
+  const compPlanned = comp.reduce((a, x) => a + x.planned, 0);
+  const cs = plan.tasks.filter(x => x.subject && SUBJ[x.subject]?.optional).reduce((a, x) => a + x.planned, 0);
+  const studied = L.dailyMinutes(S.sessions)[t] || 0;
+  const left = plan.tasks.filter(x => !x.done).length;
+  const rm = P.roadmap(S.settings, UNITS, S.prog, t);
+  const behind = Object.values(rm).filter(r => r.status === 'behind').length;
+  const dayNo = L.daysBetween(S.settings.startDate, t) + 1;
+  const typeMsg = plan.type === 'weekly' ? 'Sunday: weekly review and tests for every subject.' : plan.type === 'monthly' ? 'Last day of the month: monthly test for every subject.' : '';
+  const gctx = guideCtx();
+  if (!TOPEN.size) { const first = plan.tasks.find(x => !x.done); if (first) TOPEN.add(first.id); }
+  const due = UNITS.filter(u => ['due', 'improve'].includes(L.effectiveStatus(S.prog[u.id], t)));
+  const { today: feedToday } = FEED.todayItems();
+  const y = L.addDays(t, -1), yPlan = S.plans[y];
+  const missed = yPlan && !yPlan.missed ? yPlan.tasks.filter(x => !x.done && x.unitId).length : 0;
+  return `<div class="wrap">
+  <h1>${greet}${name}.</h1>
+  <p class="sub">Your study plan for today is ready. Day ${dayNo} of ${P.TARGET_DAYS} · ${behind ? `<a href="#/plan" class="warn-t">${behind} subject(s) behind schedule</a>` : '<span class="ok-t">on schedule</span>'}${typeMsg ? ' · ' + typeMsg : ''}</p>
+  <div class="tgt">
+    <div><b>${fmtMin(compPlanned)}</b><span>compulsory target</span></div>
+    ${cs ? `<div><b>${fmtMin(cs)}</b><span>Computer Science</span></div>` : ''}
+    <div><b>${fmtMin(studied)}</b><span>studied today</span></div>
+    <div><b>${left}</b><span>tasks left</span></div>
+  </div>
+  ${missed ? `<p class="info">Yesterday ${missed} topic(s) were not finished. They continue today — nothing was added on top.</p>` : ''}
+  <div class="lbl">TODAY'S TASKS</div>
+  ${plan.tasks.map(tk => taskCard(tk, gctx)).join('')}
+  <div class="row gap" style="margin-top:8px"><button class="btn" data-act="log-open">＋ Log other study</button><a class="btn" href="#/plan">📅 My CSS plan</a></div>
+  ${due.length ? `<div class="lbl">DUE FOR REVISION</div>${due.slice(0, 5).map(u => `<div class="mini"><span class="grow">${esc(SUBJ[u.subject].short)} — ${esc(u.title)}</span><span class="tag ${S.prog[u.id].status === 'improve' ? 'op' : ''}">${S.prog[u.id].status === 'improve' ? 'weak in test' : 'revision ' + ((S.prog[u.id].revStage || 0) + 1)}</span><button class="btn sm" data-act="rev-log" data-id="${u.id}">Revise</button></div>`).join('')}${due.length > 5 ? `<a class="more" href="#/revision">All ${due.length} revisions →</a>` : ''}` : ''}
+  <div class="lbl">TODAY'S READING</div>
+  ${feedToday.length ? FEED.feedCard() : `<a class="mini link" href="#/resources">＋ Add today's reading (newspaper link, book chapter, note or word)</a>`}
+  </div>`;
 };
 
+// ---------- My CSS plan (roadmap) ----------
+views.plan = () => {
+  const t = today(), st = S.settings, rm = P.roadmap(st, UNITS, S.prog, t), end = P.targetEnd(st);
+  const weeks = P.forwardSchedule(st, UNITS, S.prog, t);
+  const wkList = Object.keys(weeks).sort();
+  const lab = { ahead: ['Ahead', 'ok'], on: ['On schedule', 'ok'], behind: ['Behind', 'warn'] };
+  const rows = SUBJECTS.map(s => { const r = rm[s.id]; if (!r) return ''; const [l, c] = lab[r.status];
+    return `<div class="pl-row"><span class="tk-dot" style="background:${s.color}"></span><div class="grow"><b>${esc(s.name)}</b><div class="bar2"><i style="width:${Math.min(100, r.actualPct)}%"></i><em style="left:${Math.min(100, r.expectedPct)}%"></em></div>
+      <div class="muted sm">${r.actualPct.toFixed(0)}% done · should be ${r.expectedPct.toFixed(0)}% by today · goal ${r.goalPct}% by ${s.optional ? r.end + ' (100% by ' + r.csEnd + ')' : r.end}</div>
+      ${r.recovery ? `<div class="info sm">${esc(r.recovery)}</div>` : ''}</div><span class="tag ${c === 'warn' ? 'op' : 'okt'}">${l}${r.status !== 'on' && r.daysOff ? ` · ~${r.daysOff}d` : ''}</span></div>`; }).join('');
+  const thisWk = L.weekStart(t);
+  const doneThisWeek = UNITS.filter(u => S.prog[u.id]?.completedAt >= thisWk);
+  const wk = wkList.slice(0, 26).map((w, i) => { const subs = weeks[w];
+    const n = Object.values(subs).reduce((a, x) => a + x.length, 0);
+    return `<details class="wk" ${i === 0 ? 'open' : ''}><summary><b>${w === thisWk ? 'This week' : 'Week of ' + w}</b><span class="muted sm">${n} topic(s) to finish</span></summary>
+      ${Object.entries(subs).map(([sid, us]) => `<div class="wk-s"><span class="tk-dot" style="background:${SUBJ[sid].color}"></span><b>${esc(SUBJ[sid].short)}:</b> ${us.map(u => esc(u.title.length > 70 ? u.title.slice(0, 70) + '…' : u.title)).join(' · ')}</div>`).join('')}</details>`; }).join('');
+  return `<div class="wrap"><h1>My CSS plan</h1>
+  <p class="sub">Target: all 6 compulsory subjects 100% and Computer Science ${P.CS_MAIN_PCT}% by <b>${end}</b> (day ${P.TARGET_DAYS}); Computer Science 100% one month later. Start: ${st.startDate}.</p>
+  <div class="lbl">WHERE YOU STAND</div>${rows}
+  <p class="muted sm">Bar = done; line = where you should be today. Estimates use study-hour guesses per topic (not FPSC data).</p>
+  <div class="lbl">TEST SCHEDULE</div>
+  <div class="mini"><span class="grow">📝 Topic test</span><span class="muted sm">after finishing each topic (pass mark ${st.passPct}% → Completed)</span></div>
+  <div class="mini"><span class="grow">🗓️ Weekly review + test</span><span class="muted sm">every Sunday, inside each subject's daily time</span></div>
+  <div class="mini"><span class="grow">📆 Monthly test</span><span class="muted sm">last day of each month, inside each subject's daily time</span></div>
+  <div class="lbl">WEEK BY WEEK <span class="muted sm">(recalculated daily — missed days move the plan, they never pile up)</span></div>
+  ${doneThisWeek.length ? `<p class="ok-t sm">Finished this week: ${doneThisWeek.length} topic(s).</p>` : ''}
+  ${wk || '<p class="muted">Everything is finished. 🎉</p>'}</div>`;
+};
+
+// ---------- My Subjects ----------
 views.syllabus = () => {
-  const C = computed();
-  const cards = SUBJECTS.map(s => {
-    const b = C.comp.by[s.id];
-    return `<a class="subj card" href="#/subject/${s.id}" style="--c:${s.color}">
-      <div class="subj-top"><span class="subj-icon">${s.icon}</span><span class="pill">${s.optional ? 'Optional · Finalized' : 'Compulsory'} · ${s.marks} marks</span></div>
-      <h3>${esc(s.name)}</h3>
-      <div class="muted sm">${b.done}/${b.units} units · est. ${s.estHours}h</div>
-      ${bar(b.pct, s.color)}<div class="row between sm"><span>${b.pct}% complete</span><span class="muted">Difficulty: ${s.difficulty}</span></div></a>`;
-  }).join('');
-  return `<h1>Syllabus</h1>
-    <p class="muted">${SUBJECTS.length} active subjects: 6 compulsory${SUBJECTS.length > 6 ? ' + finalized optional' : ''}. Source: ${esc(SOURCE)}.</p>
-    <div class="grid">${cards}</div>
-    <section class="card"><h3>Optional subjects</h3><p class="muted">Finalized: <b>${SUBJECTS.filter(s => s.optional).map(s => esc(s.name)).join(', ') || 'none'}</b>. All other optional subjects stay in <b>Exploring</b> and are not counted.</p>
-    <a class="btn ghost" href="#/optional">Explore optional subjects →</a></section>`;
+  const comp = L.syllabusCompletion(UNITS, S.prog);
+  return `<div class="wrap"><h1>My Subjects</h1><p class="sub">Official FPSC syllabus (CE-2016). Progress counts only practiced and completed topics.</p>
+  <div class="sgrid">${SUBJECTS.map(s => { const b = comp.by[s.id]; return `<a class="sc" href="#/subject/${s.id}"><div class="row between"><b>${s.icon} ${esc(s.name)}</b>${s.optional ? '<span class="tag">optional</span>' : ''}</div><div class="bar2"><i style="width:${b.pct}%;background:${s.color}"></i></div><span class="muted sm">${b.done} of ${b.units} topics · ${b.pct}%</span></a>`; }).join('')}</div>
+  <a class="mini link" href="#/optional">Other optional subjects (not finalized) →</a></div>`;
 };
+views.subjects = views.syllabus;
 
 views.subject = (id) => {
   const s = SUBJ[id]; if (!s) return views.syllabus();
-  const C = computed(), b = C.comp.by[id], t = C.t;
+  const t = today(), comp = L.syllabusCompletion(UNITS, S.prog).by[id];
   const topics = s.topics.map(tp => {
     const us = UNITS.filter(u => u.topicId === tp.id);
     const cov = us.filter(u => L.isCovered(S.prog[u.id])).length;
-    const rows = us.map(u => {
-      const p = S.prog[u.id], st = L.effectiveStatus(p, t);
-      const hasNote = S.notes[u.id]?.text;
-      return `<div class="unit">
-        <div class="unit-main"><div class="unit-title">${esc(u.title)}</div>
-          <div class="unit-meta">${u.weight.toFixed(1)} marks${u.weightSource !== 'official' ? '*' : ''} · est. ${u.estHours}h · studied ${fmtMin(p?.minutes || 0)}${p?.nextRev && L.isCovered(p) ? ` · next revision ${p.nextRev}` : ''}</div></div>
-        <div class="unit-act">${statusPill(st)}
-          <select data-act="set-status" data-id="${u.id}" aria-label="Change status">
-            ${L.MANUAL_STATUSES.map(k => `<option value="${k}" ${p?.status === k || (!p && k === 'not') ? 'selected' : ''}>${L.STATUS[k]}</option>`).join('')}${p?.status === 'mastered' ? '<option value="mastered" selected>Mastered</option>' : ''}
-          </select>
-          <button class="btn ghost sm" data-act="unit-start" data-id="${u.id}" title="Study now">▶</button>
-          <button class="btn ghost sm ${hasNote ? 'has' : ''}" data-act="note" data-id="${u.id}" title="Notes">📝</button></div></div>`;
-    }).join('');
-    return `<details class="topic card" data-topic="${tp.id}" ${OPEN.has(tp.id) ? 'open' : ''}><summary>
-      <span class="ref">${esc(tp.ref)}</span><span class="grow">${esc(tp.title)}</span>
-      <span class="muted sm">${cov}/${us.length}${tp.marks != null ? ` · ${tp.marks} marks` : ''}</span></summary>${rows}</details>`;
+    const rows = us.map(u => { const p = S.prog[u.id], st = L.effectiveStatus(p, t);
+      return `<div class="unit"><div class="unit-main"><div class="unit-title">${esc(u.title)}</div><div class="unit-meta">${fmtMin(p?.minutes || 0)} studied${p?.nextRev && L.isCovered(p) ? ' · revise ' + p.nextRev : ''}</div></div>
+        <div class="unit-act"><select data-act="set-status" data-id="${u.id}" class="st-sel st-${st}" aria-label="Status">${L.MANUAL_STATUSES.map(k => `<option value="${k}" ${p?.status === k || (!p && k === 'not') ? 'selected' : ''}>${L.STATUS[k]}</option>`).join('')}${p?.status === 'mastered' ? '<option value="mastered" selected>Completed</option>' : ''}</select>
+        <button class="btn sm" data-act="unit-start" data-id="${u.id}" title="Study now">▶</button><button class="btn sm ${S.notes[u.id]?.text ? 'has' : ''}" data-act="note" data-id="${u.id}" title="Notes">📝</button></div></div>`; }).join('');
+    return `<details class="topic" data-topic="${tp.id}" ${OPEN.has(tp.id) ? 'open' : ''}><summary><span class="grow">${esc(tp.ref)} · ${esc(tp.title)}</span><span class="muted sm">${cov}/${us.length}</span></summary>${rows}</details>`;
   }).join('');
-  return `<a href="#/syllabus" class="back">← Syllabus</a>
-    <section class="hero" style="--c:${s.color}"><div><h1>${s.icon} ${esc(s.name)}</h1>
-    <div class="muted">${esc(s.intro)}</div><div class="muted sm">Official reference: FPSC CE-2016 syllabus ${s.pages}</div></div>
-    ${ring(b.pct, 'Complete', `${b.done}/${b.units} units`, s.color)}</section>
-    ${topics}
-    <p class="hint">* FPSC gives no separate marks for this part, so marks are shared equally (GSA: Part-I 60 over units I–V, Part-II 40 over VI–VIII; Computer Science: each 50-mark section over its 3 topics). Long official topic lists are grouped into study units without changing wording. Difficulty and hours are study estimates, not FPSC data. "Mastered" can only be earned through tests.</p>`;
+  return `<div class="wrap"><a href="#/subjects" class="back">← My Subjects</a><h1>${s.icon} ${esc(s.name)}</h1>
+  <p class="sub">${comp.pct}% complete · ${comp.done} of ${comp.units} topics · FPSC syllabus ${s.pages}</p>${topics}
+  <p class="muted sm">Statuses: Not Started → Learning → Practiced → Ready for Revision → Completed (after passing a test). "Needs Improvement" is set by weak test results.</p></div>`;
 };
 
+// ---------- My Progress ----------
 views.progress = () => {
-  const C = computed();
-  const dm = L.dailyMinutes(S.sessions);
-  const days = []; for (let i = 13; i >= 0; i--) days.push(L.addDays(C.t, -i));
-  const maxM = Math.max(60, L.plannedMinutes(S.settings, SUBJECTS), ...days.map(d => dm[d] || 0));
-  const chart = days.map(d => {
-    const m = dm[d] || 0, pl = L.planTotals(S.plans[d]);
-    return `<div class="col" title="${d}: ${fmtMin(m)} studied"><div class="colbar" style="height:${(m / maxM) * 100}%"></div><span>${L.parse(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span><em>${pl.planned ? L.pct(pl.done, pl.planned) + '%' : ''}</em></div>`;
-  }).join('');
-  const cal = []; const start = L.weekStart(L.addDays(C.t, -34));
-  for (let d = start; d <= C.t; d = L.addDays(d, 1)) {
-    const m = dm[d] || 0; const lv = m === 0 ? 0 : m < S.settings.streakMin ? 1 : m < 150 ? 2 : m < 240 ? 3 : 4;
-    cal.push(`<i class="hm l${lv}" title="${d}: ${fmtMin(m)}"></i>`);
-  }
-  const subj = SUBJECTS.map(s => {
-    const b = C.comp.by[s.id]; const mins = L.subjectMinutes(S.sessions)[s.id] || 0;
-    return `<div class="srow"><span class="sname">${s.icon} ${esc(s.short)}</span>${bar(b.pct, s.color)}<span class="sval">${b.pct}%</span><span class="muted sm">${fmtMin(mins)}</span></div>`;
-  }).join('');
-  const ranked = SUBJECTS.map(s => ({ s, p: C.comp.by[s.id].pct, h: (L.subjectMinutes(S.sessions)[s.id] || 0) / (s.estHours * 60) * 100 }));
-  const started = S.sessions.length > 0;
-  const weak = started ? [...ranked].sort((a, b) => a.p - b.p || a.h - b.h)[0] : null;
-  const strong = started ? [...ranked].sort((a, b) => b.p - a.p || b.h - a.h)[0] : null;
-  const bd = L.badges({ sessions: S.sessions, prog: S.prog, streak: C.streak, comp: C.comp, plans: C.plans });
-  const statusCount = {}; for (const u of UNITS) { const st = L.effectiveStatus(S.prog[u.id], C.t); statusCount[st] = (statusCount[st] || 0) + 1; }
-  return `<div class="row between"><h1>Progress</h1><span class="row gap"><a class="btn ghost sm" href="#/revision">🔁 Revision Center</a><a class="btn ghost sm" href="#/analytics">📊 Analytics</a></span></div>
-    <section class="stats">
-      <div class="card stat"><b>${C.comp.pct}%</b><span>Syllabus done</span><em>target today ${C.target}%</em></div>
-      <div class="card stat"><b>${fmtMin(C.totalMin)}</b><span>Total studied</span><em>${S.sessions.length} sessions</em></div>
-      <div class="card stat"><b>🔥 ${C.streak.current}</b><span>Current streak</span><em>best ${C.streak.best} days</em></div>
-      <div class="card stat"><b>${C.xp}</b><span>XP · Level ${C.lvl.level}</span><em>${L.levelTitle(C.lvl.level)}</em></div>
-    </section>
-    <section class="card"><h3>Achievement</h3>
-      <div class="srow"><span class="sname">Today</span>${bar(C.day.pct, '#0F9D8A')}<span class="sval">${C.day.pct}%</span><span class="muted sm">${fmtMin(C.day.done)}/${fmtMin(C.day.planned)}</span></div>
-      <div class="srow"><span class="sname">This week</span>${bar(C.week.pct, '#16A34A')}<span class="sval">${C.week.pct}%</span><span class="muted sm">${fmtMin(C.week.done)}/${fmtMin(C.week.planned)}</span></div>
-      <div class="srow"><span class="sname">This month</span>${bar(C.month.pct, '#F59E0B')}<span class="sval">${C.month.pct}%</span><span class="muted sm">${fmtMin(C.month.done)}/${fmtMin(C.month.planned)}</span></div>
-    </section>
-    <section class="card"><h3>Last 14 days <span class="muted sm">(bar = minutes studied, % = plan achieved)</span></h3><div class="chart">${chart}</div></section>
-    <section class="card"><h3>Subject-wise completion <span class="muted sm">(weighted by official marks)</span></h3>${subj}
-      ${started ? `<p class="sm">💪 Strongest: <b>${esc(strong.s.short)}</b> · 🎯 Needs most work: <b>${esc(weak.s.short)}</b></p>` : '<p class="muted sm">Strongest/weakest subjects appear after you start studying.</p>'}
-      <p class="muted sm">Units: ${Object.entries(statusCount).map(([k, v]) => `${L.STATUS[k]} ${v}`).join(' · ')}</p></section>
-    <section class="card"><h3>Study calendar</h3><div class="heat">${cal.join('')}</div>
-      <div class="muted sm">A day counts for your streak at ${S.settings.streakMin}+ minutes of logged study.</div></section>
-    <section class="card"><h3>Badges</h3><div class="badges">${bd.map(b => `<div class="badge ${b.got ? 'got' : ''}" title="${esc(b.desc)}"><div>${b.icon}</div><b>${b.name}</b><span>${b.desc}</span></div>`).join('')}</div></section>`;
+  const t = today(), comp = L.syllabusCompletion(UNITS, S.prog), plans = Object.values(S.plans);
+  const day = L.periodPct(plans, t, t), week = L.periodPct(plans, L.weekStart(t), t), month = L.periodPct(plans, L.monthStart(t), t);
+  const compUnits = UNITS.filter(u => !SUBJ[u.subject].optional), csUnits = UNITS.filter(u => SUBJ[u.subject].optional);
+  const w = us => { const tot = us.reduce((a, u) => a + u.weight, 0) || 1; const f = pred => Math.round(us.filter(u => pred(S.prog[u.id])).reduce((a, u) => a + u.weight, 0) / tot * 100); return {
+    read: f(p => p && p.status !== 'not'), practiced: f(p => L.isCovered(p)), revised: f(p => (p?.revStage || 0) >= 1), ready: f(p => p && ['passed', 'mastered'].includes(p.status)) }; };
+  const c = w(compUnits), k = w(csUnits);
+  const rm = P.roadmap(S.settings, UNITS, S.prog, t);
+  const dm = L.dailyMinutes(S.sessions); const days = []; for (let i = 6; i >= 0; i--) days.push(L.addDays(t, -i));
+  const revDone = S.sessions.filter(x => x.kind === 'revision').length;
+  const ladder = x => `<div class="lad"><div><b>${x.read}%</b><span>Read</span></div><div><b>${x.practiced}%</b><span>Practiced</span></div><div><b>${x.revised}%</b><span>Revised</span></div><div><b>${x.ready}%</b><span>Exam-ready</span></div></div>`;
+  return `<div class="wrap"><h1>My Progress</h1><p class="sub">Based on topics you practiced and passed — not on time spent.</p>
+  <div class="lbl">COMPULSORY SUBJECTS</div>${ladder(c)}
+  <div class="lbl">COMPUTER SCIENCE <span class="muted sm">(goal ${P.CS_MAIN_PCT}% in 6 months)</span></div>${ladder(k)}
+  <div class="lbl">SUBJECTS</div>
+  ${SUBJECTS.map(s => { const r = rm[s.id], b = comp.by[s.id]; return `<a class="pl-row" href="#/subject/${s.id}"><span class="tk-dot" style="background:${s.color}"></span><div class="grow"><b>${esc(s.short)}</b><div class="bar2"><i style="width:${b.pct}%;background:${s.color}"></i><em style="left:${Math.min(100, r.expectedPct)}%"></em></div></div><span class="sm">${b.pct}%</span><span class="tag ${r.status === 'behind' ? 'op' : 'okt'}">${{ ahead: 'Ahead', on: 'On schedule', behind: 'Behind' }[r.status]}</span></a>`; }).join('')}
+  <div class="lbl">STUDY TIME</div>
+  <div class="tgt"><div><b>${day.pct}%</b><span>today's plan</span></div><div><b>${week.pct}%</b><span>this week</span></div><div><b>${month.pct}%</b><span>this month</span></div><div><b>${revDone}</b><span>revisions done</span></div></div>
+  <div class="days">${days.map(d => `<div><i style="height:${Math.min(100, (dm[d] || 0) / Math.max(60, L.plannedMinutes(S.settings, SUBJECTS)) * 100)}%"></i><span>${L.parse(d).toLocaleDateString(undefined, { weekday: 'short' })}</span><em>${fmtMin(dm[d] || 0)}</em></div>`).join('')}</div>
+  <div class="row gap" style="margin-top:16px"><a class="btn" href="#/plan">📅 My CSS plan</a><a class="btn" href="#/analytics">📊 Test analytics</a></div></div>`;
 };
+
+// ---------- Daily Resources / English Lab / More ----------
+views.resources = () => `<div class="wrap">${FEED.viewFeed().replace('<a href="#/today" class="back">← Today</a><h1>📥 Daily Content Manager</h1>', '<h1>Daily Resources</h1>')}
+  <div class="row gap"><a class="btn" href="#/news">📰 My newspaper notes</a></div>
+  <p class="muted sm">Coming next (Stage 4): fresh, dated links from Dawn, BBC, Al Jazeera, UN and other trusted sources, picked for today's topics.</p></div>`;
+views.english = () => `<div class="wrap"><h1>English Lab</h1><p class="sub">Grammar, vocabulary and writing from beginner level.</p>
+  <a class="mini link" href="#/vocab">🔤 Vocabulary — my words and daily practice →</a>
+  <a class="mini link" href="#/written">✍️ Writing practice — précis, comprehension, essays →</a>
+  <a class="mini link" href="#/mcq">✅ Grammar MCQs (Précis & Composition) →</a>
+  <button class="mini link" data-act="chat-open">💬 Ask the Mentor: translate, explain grammar, check a sentence →</button>
+  <p class="muted sm">Coming in Stage 4: a step-by-step grammar course (parts of speech → tenses → voice → narration → punctuation), translator and exercises that adapt to your mistakes.</p></div>`;
+views.more = () => `<div class="wrap"><h1>More</h1>
+  ${[['library', '📚', 'My Library'], ['resources', '📰', 'Daily Resources'], ['english', '🔤', 'English Lab'], ['revision', '🔁', 'Revision'], ['progress', '📈', 'My Progress'], ['plan', '📅', 'My CSS plan'], ['settings', '⚙️', 'Settings']].map(([r, i, n]) => `<a class="mini link" href="#/${r}">${i} ${n} →</a>`).join('')}</div>`;
 
 views.optional = () => {
   const groups = OPTIONAL_GROUPS.map(g => {
     const fin = S.settings.finalized || [];
-    const subs = OPTIONAL.filter(o => o.group === g.group).map(o => `<div class="opt"><span class="code">${o.code}</span><span class="grow">${esc(o.name)}</span><span class="muted sm">${o.marks} marks</span>${fin.includes(o.code) ? '<span class="pill st-done">Finalized ✓ Active</span>' : '<span class="pill st-explore">Exploring</span>'}</div>`).join('');
-    return `<section class="card"><h3>Group ${g.group}</h3><div class="muted sm">${esc(g.rule)}</div>${subs}</section>`;
+    const subs = OPTIONAL.filter(o => o.group === g.group).map(o => `<div class="mini"><span class="grow">${o.code}. ${esc(o.name)} <span class="muted sm">${o.marks}</span></span>${fin.includes(o.code) ? '<span class="tag okt">Selected</span>' : '<span class="tag">Exploring</span>'}</div>`).join('');
+    return `<div class="lbl">GROUP ${g.group} <span class="muted sm">${esc(g.rule)}</span></div>${subs}`;
   }).join('');
-  return `<h1>Optional subjects</h1>
-    <p class="muted">Official FPSC scheme: choose optional subjects totalling <b>600 marks</b>. Only finalized subjects create tasks, tests and percentages.</p>
-    <div class="card note">Finalized so far: <b>${(S.settings.finalized || []).map(c => OPTIONAL.find(o => o.code === c)).filter(Boolean).map(o => `${esc(o.name)} (${o.marks})`).join(', ') || 'none'}</b> · ${(S.settings.finalized || []).reduce((a, c) => a + (OPTIONAL.find(o => o.code === c)?.marks || 0), 0)} / 600 marks chosen.<br>🔒 Finalizing more subjects (with comparison and FPSC group-rule checks) comes in Stage 4.</div>
-    ${groups}
-    <section class="card"><h3>FPSC exam notes</h3><ul>${EXAM_NOTES.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>`;
+  return `<div class="wrap"><a href="#/subjects" class="back">← My Subjects</a><h1>Optional subjects</h1><p class="sub">Choose 600 marks in total. Selected so far: ${(S.settings.finalized || []).reduce((a, c) => a + (OPTIONAL.find(o => o.code === c)?.marks || 0), 0)} marks.</p>${groups}</div>`;
 };
 
+// ---------- Settings (grouped) ----------
 views.settings = () => {
   const st = S.settings, cfg = Sync.getConfig(), ss = Sync.syncState;
-  const statusTxt = { off: 'Not set up', 'signed-out': 'Set up — please sign in', idle: `✓ Synced${ss.last ? ' at ' + ss.last.toLocaleTimeString() : ''}`, syncing: 'Syncing…', offline: 'Offline — will sync when internet returns', error: 'Error: ' + (ss.error || '') }[ss.status] || ss.status;
-  return `<h1>Settings</h1>
-  <section class="card"><h3>Your study plan</h3>
-    <label class="field">Your name (optional)<input id="s-name" value="${esc(st.name)}" maxlength="40"></label>
-    <h4>Daily minutes per subject (breaks not included)</h4>
-    <div class="hours">${SUBJECTS.map(s => `<label class="field">${s.icon} ${esc(s.short)}<input type="number" min="0" max="600" step="15" data-hours="${s.id}" value="${st.hours[s.id] ?? 0}"></label>`).join('')}
-      <label class="field">📰 Newspaper<input id="s-news" type="number" min="0" max="300" step="15" value="${st.newsMin}"></label>
-      <label class="field">🔤 Vocabulary<input id="s-vocab" type="number" min="0" max="300" step="15" value="${st.vocabMin}"></label>
-      <label class="field">🔁 Revision<input id="s-rev" type="number" min="0" max="300" step="15" value="${st.revisionMin}"></label></div>
-    <div class="card plansum" id="s-total">Total planned per day: <b>${fmtMin(L.plannedMinutes(st, SUBJECTS))}</b>${L.plannedMinutes(st, SUBJECTS) > 720 ? ' — this is a very long day; adjust if it becomes too much.' : ''}</div>
-    <label class="check"><input type="checkbox" id="s-newsca" ${st.countNewsAsCA ? 'checked' : ''}> Count newspaper time toward Current Affairs</label>
-    <h4>Tests &amp; mastery</h4>
-    <label class="field">Pass mark for "Test Passed" (%)<input id="s-pass-pct" type="number" min="40" max="100" value="${st.passPct}"></label>
-    <label class="field">Score needed for "Mastered" (%)<input id="s-mast-pct" type="number" min="50" max="100" value="${st.masteryPct}"></label>
-    <label class="field">Number of separate tests at that score for "Mastered"<input id="s-mast-n" type="number" min="1" max="10" value="${st.masteryTests}"></label>
-    <label class="field">Minimum minutes for a streak day<input id="s-streak" type="number" min="10" max="240" step="5" value="${st.streakMin}"></label>
-    <label class="field">Days for first full pass of compulsory syllabus<input id="s-pass" type="number" min="30" max="730" value="${st.firstPassDays}"></label>
+  const statusTxt = { off: 'Not set up', 'signed-out': 'Please sign in', idle: `Synced${ss.last ? ' at ' + ss.last.toLocaleTimeString() : ''}`, syncing: 'Syncing…', offline: 'Offline — will sync later', error: 'Error: ' + (ss.error || '') }[ss.status] || ss.status;
+  const grp = (icon, title, value, body, open) => `<details class="set" ${open ? 'open' : ''}><summary><span>${icon}</span><b class="grow">${title}</b><span class="muted sm">${value}</span><span class="tk-chev">›</span></summary><div class="set-b">${body}</div></details>`;
+  const save = `<div class="row end"><button class="btn p" data-act="save-settings">Save</button></div>`;
+  const total = L.plannedMinutes(st, SUBJECTS);
+  return `<div class="wrap"><h1>Settings</h1>
+  <div class="lbl">STUDY</div>
+  <div class="setg">
+  ${grp('🕒', 'Daily study time', fmtMin(total), `<p class="muted sm">Minutes per day. Breaks are not counted. Compulsory subjects are your fixed 12-hour target; the rest is separate.</p>
+    <div class="hours">${SUBJECTS.map(s => `<label class="field">${esc(s.short)}<input type="number" min="0" max="600" step="15" data-hours="${s.id}" value="${st.hours[s.id] ?? 0}"></label>`).join('')}
+    <label class="field">Newspaper<input id="s-news" type="number" min="0" max="300" step="15" value="${st.newsMin}"></label>
+    <label class="field">Vocabulary<input id="s-vocab" type="number" min="0" max="300" step="15" value="${st.vocabMin}"></label>
+    <label class="field">Extra revision<input id="s-rev" type="number" min="0" max="300" step="15" value="${st.revisionMin}"></label></div>
+    <label class="check"><input type="checkbox" id="s-newsca" ${st.countNewsAsCA ? 'checked' : ''}> Count newspaper time as Current Affairs</label>${save}`)}
+  ${grp('🎯', 'Tests and passing', `${st.passPct}%`, `<label class="field">Pass mark for a topic test (%)<input id="s-pass-pct" type="number" min="40" max="100" value="${st.passPct}"></label>
+    <label class="field">Score for "Completed" with confidence (%)<input id="s-mast-pct" type="number" min="50" max="100" value="${st.masteryPct}"></label>
+    <label class="field">Tests needed at that score<input id="s-mast-n" type="number" min="1" max="10" value="${st.masteryTests}"></label>${save}`)}
+  ${grp('👤', 'Profile', esc(st.name || '—'), `<label class="field">Your name<input id="s-name" value="${esc(st.name)}" maxlength="40"></label>
     <label class="field">Target exam<input id="s-exam" value="${esc(st.examLabel)}" maxlength="20"></label>
-    <div class="muted sm">Preparation started: ${st.startDate}</div>
-    <div class="row end"><button class="btn primary" data-act="save-settings">Save settings</button></div></section>
-
-  <section class="card"><h3>Cloud sync (phone ⇄ laptop)</h3>
-    <div class="syncstatus">Status: <b id="sync-status">${esc(statusTxt)}</b></div>
-    ${!cfg ? `<p class="muted sm">Optional and free. Follow "Part C" in the setup guide to get these two values from Supabase.</p>
-      <label class="field">Supabase Project URL<input id="c-url" placeholder="https://xxxx.supabase.co"></label>
-      <label class="field">Supabase anon public key<input id="c-key" placeholder="eyJhbGciOi..."></label>
-      <div class="row end"><button class="btn primary" data-act="save-sync">Save sync settings</button></div>`
-    : ss.user ? `<p>Signed in as <b>${esc(ss.user.email)}</b></p>
-      <div class="row gap"><button class="btn primary" data-act="sync-now">↻ Sync now</button><button class="btn ghost" data-act="sign-out">Sign out</button><button class="btn ghost" data-act="sync-reset">Remove sync setup</button></div>`
-    : `<label class="field">Email<input id="a-email" type="email" autocomplete="email"></label>
-      <label class="field">Password (min 6 characters)<input id="a-pass" type="password" autocomplete="current-password"></label>
-      <div class="row gap"><button class="btn primary" data-act="sign-in">Sign in</button><button class="btn ghost" data-act="sign-up">Create account</button><button class="btn ghost" data-act="sync-reset">Remove sync setup</button></div>
-      <p class="hint">Use the same email and password on your phone and laptop.</p>`}
-  </section>
-
-  <section class="card"><h3>🤖 AI helper — Google Gemini (free tier, optional)</h3>
-    <p class="muted sm">Used only for: answer evaluation, detailed MCQ explanations, and word meanings/synonyms. Your key stays <b>only on this device</b> (not synced, not in backups, not on GitHub) — enter it on each device.</p>
-    <ul class="sm"><li>Free tier only: <b>do not turn on billing</b> in Google AI Studio / Google Cloud for this key.</li><li>Free-tier prompts may be used by Google to improve its products — don't paste private personal information.</li><li>Daily limits apply. All AI output is labelled AI-generated / AI-estimated, never official FPSC.</li></ul>
-    ${ai.ready() ? `<p>Status: <b>✓ Key saved</b>${ai.model() ? ' · model: ' + esc(ai.model()) : ''}</p><div class="row gap"><button class="btn ghost" data-act="ai-test">Test connection</button><button class="btn ghost" data-act="ai-remove">Remove key</button></div>`
-    : `<label class="field">Gemini API key<input id="ai-key" type="password" autocomplete="off" placeholder="AIza…"></label><div class="row end"><button class="btn primary" data-act="ai-save">Save key</button></div>`}
-  </section>
-
-  <section class="card"><h3>Backup</h3><p class="muted sm">Download a backup file of everything (progress, sessions, plans, notes). Keep it in Google Drive or email it to yourself.</p>
-    <div class="row gap"><button class="btn ghost" data-act="export">⬇ Download backup</button>
-    <label class="btn ghost">⬆ Restore backup<input type="file" id="imp" accept=".json" hidden></label></div></section>
-
-  <section class="card"><h3>About</h3><p class="muted sm">CSS Prep · v3 (new design + AI tutor + daily content). Syllabus: ${esc(SOURCE)}. ${UNITS.length} study units from ${SUBJECTS.length} active subjects. Data is stored on this device${cfg ? ' and in your Supabase account' : ''}.</p>
-    <button class="btn danger sm" data-act="reset">Erase all data on this device</button></section>`;
+    <label class="field">Minimum minutes for a study day to count<input id="s-streak" type="number" min="10" max="240" step="5" value="${st.streakMin}"></label>
+    <input id="s-pass" type="hidden" value="${st.firstPassDays}"><p class="muted sm">Plan started: ${st.startDate}</p>${save}`)}
+  </div>
+  <div class="lbl">ACCOUNT</div>
+  <div class="setg">
+  ${grp('☁️', 'Sync (phone ⇄ laptop)', esc(statusTxt), !cfg ? `<label class="field">Supabase Project URL<input id="c-url" placeholder="https://xxxx.supabase.co"></label><label class="field">Supabase anon public key<input id="c-key"></label><div class="row end"><button class="btn p" data-act="save-sync">Save</button></div>`
+    : ss.user ? `<p>Signed in as <b>${esc(ss.user.email)}</b></p><div class="row gap"><button class="btn p" data-act="sync-now">Sync now</button><button class="btn" data-act="sign-out">Sign out</button><button class="btn" data-act="sync-reset">Remove setup</button></div>`
+    : `<label class="field">Email<input id="a-email" type="email" autocomplete="email"></label><label class="field">Password<input id="a-pass" type="password" autocomplete="current-password"></label><div class="row gap"><button class="btn p" data-act="sign-in">Sign in</button><button class="btn" data-act="sign-up">Create account</button></div>`)}
+  ${grp('✨', 'AI Mentor (Gemini, free)', ai.ready() ? 'On' : 'Off', `<p class="muted sm">Free tier with your own key. The key stays on this device only. Never turn on billing. Free-tier prompts may be used by Google to improve its products.</p>
+    ${ai.ready() ? `<p>Model: ${esc(ai.model() || 'auto')}</p><div class="row gap"><button class="btn" data-act="ai-test">Test</button><button class="btn" data-act="ai-remove">Remove key</button></div>` : `<label class="field">Gemini API key<input id="ai-key" type="password" autocomplete="off"></label><div class="row end"><button class="btn p" data-act="ai-save">Save key</button></div>`}`)}
+  ${grp('💾', 'Backup', '', `<p class="muted sm">Download everything (progress, notes, tests, plans) as one file.</p><div class="row gap"><button class="btn" data-act="export">Download backup</button><label class="btn">Restore backup<input type="file" id="imp" accept=".json" hidden></label></div>`)}
+  </div>
+  <div class="lbl">ABOUT</div>
+  <div class="setg">${grp('ℹ️', 'About this app', 'v4', `<p class="muted sm">CSS Prep v4 (Mentor). Syllabus: ${esc(SOURCE)}. ${UNITS.length} topics in ${SUBJECTS.length} subjects.</p><button class="btn danger sm" data-act="reset">Erase all data on this device</button>`)}</div></div>`;
 };
+
 
 // ======================= page context for the AI tutor =======================
 function pageContext() {
@@ -470,7 +472,9 @@ function route() {
 function render() {
   const r = route();
   $('#view').innerHTML = views[r.name](r.arg);
-  document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('active', a.dataset.view === r.name || (r.name === 'subject' && a.dataset.view === 'syllabus') || (PRACTICE_VIEWS.includes(r.name) && a.dataset.view === 'practice')));
+  const NAVMAP = { subject: 'subjects', syllabus: 'subjects', optional: 'subjects', plan: 'progress', analytics: 'progress', vocab: 'english', vocabpractice: 'english', news: 'resources', feed: 'resources' };
+  const navName = NAVMAP[r.name] || (['library', 'revision', 'resources', 'english', 'progress', 'settings', 'today', 'more'].includes(r.name) ? r.name : PRACTICE_VIEWS.includes(r.name) ? 'practice' : r.name);
+  document.querySelectorAll('[data-view]').forEach(a => a.classList.toggle('active', a.dataset.view === navName));
   PR.wireMcqSetup(); PR.wireWritten(); PR.wireWrite(); PR.wirePapers(); MK.wireMock(); MK.wireEvaluate(); EN.wireVocab(); EN.wireNews(); LBY.wireLibrary(); FEED.wireFeed();
   renderTimerBar();
   const imp = $('#imp'); if (imp) imp.onchange = importBackup;
@@ -491,6 +495,32 @@ document.addEventListener('click', async e => {
   if (await CHAT.chatAction(act, el)) return;
   if (await FEED.feedAction(act, el)) return;
   if (act === 'modal-close') return closeModal();
+  if (act === 'tk-toggle') { TOPEN.has(id) ? TOPEN.delete(id) : TOPEN.add(id); render(); return; }
+  if (act === 'tk-step') return; // handled by change listener
+  if (act === 'task-complete') {
+    const tk = findTask(id);
+    const g = tk.subject && SUBJ[tk.subject] ? P.guide(tk, tk.unitId ? UNIT[tk.unitId] : null, SUBJ[tk.subject], guideCtx()) : { steps: [] };
+    const open = g.steps.filter((x, i) => !x.brk && !tk.steps?.[i]).length;
+    if (open && !confirm(`${open} step(s) are not ticked yet. Mark this task complete anyway?`)) return;
+    const tm = timer.get();
+    if (tm && tm.taskId === tk.id) { openFinishDialog(tm, timer.elapsed(tm) / 60000, true, true); return; }
+    openFinishDialog({ taskId: tk.id, unitId: tk.unitId, subject: tk.subject, kind: tk.kind === 'learn' ? 'learn' : tk.kind, title: tk.title }, tk.planned, false, tk.kind === 'learn');
+    return;
+  }
+  if (act === 'task-test') {
+    const tk = findTask(id), t = today();
+    let topics, title;
+    if (tk.kind === 'weeklytest') { topics = P.topicsStudied(S.sessions, UNITS, tk.subject, L.addDays(t, -7), t); title = 'Weekly test: ' + SUBJ[tk.subject].short; }
+    else if (tk.kind === 'monthlytest') { topics = P.topicsStudied(S.sessions, UNITS, tk.subject, L.monthStart(t), t); title = 'Monthly test: ' + SUBJ[tk.subject].short; }
+    else { topics = [UNIT[tk.unitId].topicId]; title = 'Topic test: ' + UNIT[tk.unitId].topic; }
+    if (!PR.startTopicTest(topics, title)) { toast(topics.length ? 'No MCQs for these topics yet — practise a written question instead' : 'No topics studied in this period yet'); location.hash = '#/written'; }
+    return;
+  }
+  if (act === 'res-open') {
+    if (el.dataset.kind === 'pp') location.hash = '#/write/' + el.dataset.id;
+    else await LBY.libraryAction('lib-open', { dataset: { id: el.dataset.id } });
+    return;
+  }
   if (act === 'task-start') {
     const tk = findTask(id); startTimer({ taskId: tk.id, unitId: tk.unitId, subject: tk.subject, kind: tk.kind, title: tk.title }); render();
   }
@@ -517,7 +547,7 @@ document.addEventListener('click', async e => {
   if (act === 'log-open') openLogDialog();
   if (act === 'replan') {
     if (!confirm("Rebuild today's unfinished tasks based on your latest progress? Finished tasks are kept.")) return;
-    const t = today(), old = S.plans[t], fresh = L.buildPlan(t, S.settings, UNITS, S.prog, S.sessions, SUBJECTS);
+    const t = today(), old = S.plans[t], fresh = P.buildPlan2(t, S.settings, UNITS, S.prog, S.sessions, SUBJECTS);
     const keep = old.tasks.filter(x => x.done);
     fresh.tasks = [...keep, ...fresh.tasks.filter(x => !keep.some(k => k.id === x.id))];
     S.plans[t] = await db.put('plans', fresh); render(); toast('Plan updated');
@@ -568,6 +598,8 @@ document.addEventListener('click', async e => {
 });
 
 document.addEventListener('change', async e => {
+  const stp = e.target.closest('[data-act="tk-step"]');
+  if (stp) { const tk = findTask(stp.dataset.id); const plan = S.plans[tk.id.slice(0, 10)]; tk.steps = { ...(tk.steps || {}), [stp.dataset.i]: stp.checked }; S.plans[plan.id] = await db.put('plans', plan); Sync.scheduleSync(); return; }
   const el = e.target.closest('[data-act="set-status"]'); if (!el) return;
   const id = el.dataset.id, v = el.value, t = today();
   const p = { id, status: 'not', minutes: 0, revStage: 0, ...(S.prog[id] || {}) };

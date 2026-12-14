@@ -1,7 +1,7 @@
 // Stage 2 · M2 — Practice: MCQs, written answers, past papers.
 // Every question shows its source label. AI questions are never shown as past papers.
-import { MCQS, WRITTEN, BANK_VERSION } from './qbank.js?v=3ui';
-import { askAI, ai, AI_RULES } from './ai.js?v=3ui';
+import { MCQS, WRITTEN, BANK_VERSION } from './qbank.js?v=4m';
+import { askAI, ai, AI_RULES } from './ai.js?v=4m';
 
 let C = null; // context from app.js: { S, db, $, esc, uid, toast, modal, closeModal, render, Sync, today, UNITS(), SUBJ(), SUBJECTS() }
 export const P = { attempts: [], answers: [], papers: [], bookmarks: {}, practice: [], mocksAll: [] };
@@ -128,6 +128,12 @@ function filterMcqs() {
 function getSession() { try { return JSON.parse(localStorage.getItem(SKEY)); } catch { return null; } }
 function setSession(s) { s ? localStorage.setItem(SKEY, JSON.stringify(s)) : localStorage.removeItem(SKEY); }
 
+// Start a test from one or more syllabus topics (topic / weekly / monthly tests).
+export function startTopicTest(topics, title) {
+  const pool = shuffle(activeMcqs().filter(q => topics.includes(q.topic))).slice(0, 10);
+  if (!pool.length) return false;
+  setSession(null); startMcq(pool.map(q => q.id), title); location.hash = '#/mcq'; return true;
+}
 function startMcq(ids, title) {
   if (!ids.length) { C.toast('No questions match. Try different choices.'); return; }
   setSession({ id: C.uid(), title, ids, i: 0, answers: {}, started: Date.now(), finished: false });

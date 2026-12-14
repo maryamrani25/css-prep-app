@@ -15,8 +15,8 @@ export const monthStart = s => s.slice(0, 8) + '01';
 
 // ---------- statuses ----------
 export const STATUS = {
-  not: 'Not Started', learning: 'In Progress', done: 'Studied',
-  due: 'Revision Due', improve: 'Needs Improvement', passed: 'Test Passed', mastered: 'Mastered',
+  not: 'Not Started', learning: 'Learning', done: 'Practiced',
+  due: 'Ready for Revision', improve: 'Needs Improvement', passed: 'Completed', mastered: 'Completed',
 };
 // Statuses the user may set by hand. "Mastered" is earned only through tests
 // (Stage 2 practice), never by opening a unit or spending time on it.

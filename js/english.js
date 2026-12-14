@@ -1,7 +1,7 @@
 // Stage 2 · M5 — Vocabulary (spaced repetition) and Newspaper / Current-affairs log.
 // Vocabulary and newspaper time are separate from compulsory-subject targets
 // (newspaper counts toward Current Affairs only if enabled in Settings).
-import { askAI, ai, AI_RULES } from './ai.js?v=3ui';
+import { askAI, ai, AI_RULES } from './ai.js?v=4m';
 
 let C = null;
 export function initEnglish(ctx) { C = ctx; }

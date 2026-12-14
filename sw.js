@@ -1,10 +1,10 @@
 // Service worker: makes the app open and work with no internet.
 // When you publish a new version, change VERSION so phones fetch the update.
 // Only old app-shell caches are removed; the library's device copies are kept.
-const VERSION = 'css-prep-v3.0.0-ui';
+const VERSION = 'css-prep-v4.0.0';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/app.js?v=3ui', './js/data.js?v=3ui', './js/db.js?v=3ui', './js/logic.js?v=3ui', './js/sync.js?v=3ui', './js/practice.js?v=3ui', './js/qbank.js?v=3ui', './js/mock.js?v=3ui', './js/revision.js?v=3ui', './js/english.js?v=3ui', './js/ai.js?v=3ui', './js/library.js?v=3ui', './js/chat.js?v=3ui', './js/feed.js?v=3ui',
+  './js/app.js?v=4m', './js/data.js?v=4m', './js/db.js?v=4m', './js/logic.js?v=4m', './js/sync.js?v=4m', './js/practice.js?v=4m', './js/qbank.js?v=4m', './js/mock.js?v=4m', './js/revision.js?v=4m', './js/english.js?v=4m', './js/ai.js?v=4m', './js/library.js?v=4m', './js/chat.js?v=4m', './js/feed.js?v=4m', './js/plan.js?v=4m',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 
