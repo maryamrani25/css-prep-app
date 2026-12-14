@@ -1,13 +1,13 @@
-import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=2m6';
-import { db, requestPersistence, STORES } from './db.js?v=2m6';
-import * as L from './logic.js?v=2m6';
-import * as Sync from './sync.js?v=2m6';
-import * as PR from './practice.js?v=2m6';
-import * as MK from './mock.js?v=2m6';
-import * as RV from './revision.js?v=2m6';
-import * as EN from './english.js?v=2m6';
-import * as LBY from './library.js?v=2m6';
-import { ai, detectModel } from './ai.js?v=2m6';
+import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=2m6b';
+import { db, requestPersistence, STORES } from './db.js?v=2m6b';
+import * as L from './logic.js?v=2m6b';
+import * as Sync from './sync.js?v=2m6b';
+import * as PR from './practice.js?v=2m6b';
+import * as MK from './mock.js?v=2m6b';
+import * as RV from './revision.js?v=2m6b';
+import * as EN from './english.js?v=2m6b';
+import * as LBY from './library.js?v=2m6b';
+import { ai, detectModel } from './ai.js?v=2m6b';
 
 // ======================= state =======================
 // Active subjects = 6 compulsory + finalized optionals (rebuilt when settings change)
@@ -426,7 +426,7 @@ views.settings = () => {
     <div class="row gap"><button class="btn ghost" data-act="export">⬇ Download backup</button>
     <label class="btn ghost">⬆ Restore backup<input type="file" id="imp" accept=".json" hidden></label></div></section>
 
-  <section class="card"><h3>About</h3><p class="muted sm">CSS Prep · Stage 2 (M6). Syllabus: ${esc(SOURCE)}. ${UNITS.length} study units from ${SUBJECTS.length} active subjects. Data is stored on this device${cfg ? ' and in your Supabase account' : ''}.</p>
+  <section class="card"><h3>About</h3><p class="muted sm">CSS Prep · Stage 2 (complete). Syllabus: ${esc(SOURCE)}. ${UNITS.length} study units from ${SUBJECTS.length} active subjects. Data is stored on this device${cfg ? ' and in your Supabase account' : ''}.</p>
     <button class="btn danger sm" data-act="reset">Erase all data on this device</button></section>`;
 };
 

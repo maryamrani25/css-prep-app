@@ -1,7 +1,7 @@
 // Stage 2 · M2 — Practice: MCQs, written answers, past papers.
 // Every question shows its source label. AI questions are never shown as past papers.
-import { MCQS, WRITTEN, BANK_VERSION } from './qbank.js?v=2m6';
-import { askAI, ai, AI_RULES } from './ai.js?v=2m6';
+import { MCQS, WRITTEN, BANK_VERSION } from './qbank.js?v=2m6b';
+import { askAI, ai, AI_RULES } from './ai.js?v=2m6b';
 
 let C = null; // context from app.js: { S, db, $, esc, uid, toast, modal, closeModal, render, Sync, today, UNITS(), SUBJ(), SUBJECTS() }
 export const P = { attempts: [], answers: [], papers: [], bookmarks: {}, practice: [], mocksAll: [] };

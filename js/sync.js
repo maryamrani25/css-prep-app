@@ -2,7 +2,7 @@
 // without it. When configured and signed in, local changes are uploaded
 // and changes from your other devices are downloaded automatically
 // whenever the internet is available.
-import { db, STORES } from './db.js?v=2m6';
+import { db, STORES } from './db.js?v=2m6b';
 
 const CFG_KEY = 'css-sync-config';
 const PULL_KEY = 'css-sync-lastpull';

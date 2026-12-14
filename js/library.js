@@ -5,7 +5,7 @@
 //        records in the 'library' store → synced through the existing records table.
 // Offline copies: optional, per device, kept in the browser's Cache Storage and
 //        clearly labelled. Browser storage can be cleared, so the cloud copy is the master.
-import { getSupabase } from './sync.js?v=2m6';
+import { getSupabase } from './sync.js?v=2m6b';
 
 let C = null;
 export function initLibrary(ctx) { C = ctx; }
@@ -156,7 +156,7 @@ export async function libraryAction(act, el) {
       const blob = await getBlob(it); const url = URL.createObjectURL(blob);
       const viewable = /pdf|image|text/.test(it.mime);
       C.modal(`<h3>${esc(it.name)}</h3>
-        ${/image/.test(it.mime) ? `<img src="${url}" style="max-width:100%;border-radius:10px">` : /pdf/.test(it.mime) ? `<iframe src="${url}" style="width:100%;height:65vh;border:0;border-radius:10px;background:#fff"></iframe>` : '<p class="muted">Preview is not available for this file type — download it to open in another app.</p>'}
+        ${/image/.test(it.mime) ? `<img src="${url}" style="max-width:100%;border-radius:10px">` : /pdf/.test(it.mime) ? `<iframe src="${url}" style="width:100%;height:65vh;border:0;border-radius:10px;background:#fff"></iframe>` : /^text\//.test(it.mime) ? `<pre class="qfull">${esc((await blob.text()).slice(0, 20000))}</pre>` : '<p class="muted">Preview is not available for this file type — download it to open in another app.</p>'}
         <div class="row between" style="margin-top:10px"><span class="row gap">
           <a class="btn ghost sm" href="${url}" download="${esc(it.name)}">⬇ Download</a>
           ${viewable ? `<a class="btn ghost sm" href="${url}" target="_blank" rel="noopener">↗ Open in new tab</a>` : ''}
@@ -164,7 +164,7 @@ export async function libraryAction(act, el) {
           <button class="btn primary sm" data-act="modal-close">Close</button></div>
         <p class="hint">Device copies are kept only on this device and the browser may clear them; your cloud copy is the main one.</p>`);
     } catch (e) { toast('⚠ ' + e.message); }
-    busy = ''; return true;
+    busy = ''; C.render(); return true;
   }
   if (act === 'lib-off') {
     try { const blob = await getBlob(it); const c = await caches.open(OFF); await c.put('/lib/' + it.id, new Response(blob, { headers: { 'Content-Type': it.mime || 'application/octet-stream' } })); LB.offline.add(it.id); toast('Saved on this device ✓'); C.closeModal(); C.render(); }
