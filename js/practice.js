@@ -1,6 +1,6 @@
 // Stage 2 · M2 — Practice: MCQs, written answers, past papers.
 // Every question shows its source label. AI questions are never shown as past papers.
-import { MCQS, WRITTEN, BANK_VERSION } from './qbank.js?v=2m3';
+import { MCQS, WRITTEN, BANK_VERSION } from './qbank.js?v=2m4';
 
 let C = null; // context from app.js: { S, db, $, esc, uid, toast, modal, closeModal, render, Sync, today, UNITS(), SUBJ(), SUBJECTS() }
 export const P = { attempts: [], answers: [], papers: [], bookmarks: {}, practice: [], mocksAll: [] };
@@ -71,6 +71,8 @@ export function viewPractice() {
     <a class="card hub" href="#/written"><div class="hub-i">✍️</div><h3>Written Practice</h3><p class="muted sm">Short, long, conceptual and analytical questions · word count · save drafts</p></a>
     <a class="card hub" href="#/papers"><div class="hub-i">📄</div><h3>Past Papers</h3><p class="muted sm">CSPs compilation · Essay, Précis, GSA, Islamiat, Pak Affairs, Current Affairs</p></a>
     <a class="card hub" href="#/mock"><div class="hub-i">⏱️</div><h3>Mock Exams</h3><p class="muted sm">Timed MCQ and written mocks · countdown · mark for review · auto-save</p></a>
+    <a class="card hub" href="#/revision"><div class="hub-i">🔁</div><h3>Revision Center</h3><p class="muted sm">Today's and overdue revisions · weak topics · mistakes · history</p></a>
+    <a class="card hub" href="#/analytics"><div class="hub-i">📊</div><h3>Analytics</h3><p class="muted sm">Accuracy by subject and topic · strongest/weakest · trends</p></a>
     <a class="card hub" href="#/answers"><div class="hub-i">🗂️</div><h3>My Answers</h3><p class="muted sm">All drafts and submitted written answers</p></a>
   </div>
   <section class="card"><h3>My recent results</h3>${recent || '<p class="muted sm">No practice sessions yet.</p>'}</section>
@@ -171,7 +173,7 @@ function viewMcqResult(run) {
   </section>
   ${wrong.length ? `<section class="card"><h3>Review your mistakes</h3>${wrong.map(q => `<div class="review"><b>${esc(q.q)}</b><div class="sm">Your answer: <span class="bad-t">${esc(q.opts[run.answers[q.id]])}</span> · Correct: <span class="ok-t">${esc(q.opts[q.ans])}</span></div><div class="muted sm">${esc(q.exp)}</div></div>`).join('')}</section>` : ''}
   <div class="row gap">${wrong.length ? `<button class="btn primary" data-act="mcq-retry-wrong">Practice these mistakes again</button>` : ''}<button class="btn ghost" data-act="mcq-new">New practice</button></div>
-  <p class="hint">Unit statuses ("Test Passed", "Mastered") will be updated from test results in the next milestone (Revision Center). Your answers are already saved.</p>`;
+  <p class="hint">Topics with ${3}+ questions in this session count as a test: studied units become "Test Passed", "Needs Improvement" or "Mastered" (see Revision Center).</p>`;
 }
 
 // ---------- Written practice ----------
@@ -342,7 +344,7 @@ export async function practiceAction(act, el) {
     const qs = run.ids.map(id => MCQS.find(q => q.id === id)).filter(Boolean);
     const score = qs.filter(q => run.answers[q.id] === q.ans).length;
     const r = await db.put('mocks', { id: run.id, kind: 'practice', title: run.title, date: C.today(), ts: Date.now(), total: qs.length, answered, score, pct: Math.round(score / qs.length * 100), topics: [...new Set(qs.map(q => q.topic))] });
-    P.practice.unshift(r); C.Sync.scheduleSync(); C.render(); return true;
+    P.practice.unshift(r); P.mocksAll.push(r); C.Sync.scheduleSync(); C.render(); return true;
   }
   if (act === 'mcq-new') { setSession(null); C.render(); return true; }
   if (act === 'mcq-retry-wrong' && run) {

@@ -181,3 +181,10 @@ button[disabled]{opacity:.45;cursor:default}
 .pal.ans{background:#1e3a5f;color:#bfdbfe}.pal.rev{border-color:var(--warn);box-shadow:inset 0 -3px 0 var(--warn)}.pal.cur{outline:2px solid var(--accent)}
 .mcq-opt.sel{border-color:var(--accent);background:#2a2350}
 .rub{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px dashed var(--line)}.rub input{width:80px}
+/* ---------- Stage 2 (M4) ---------- */
+.tblwrap{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse;font-size:.88rem}
+.tbl th,.tbl td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.tbl th{color:var(--muted);font-weight:600}
+.revchip{display:block;margin:10px 0}
+.st-mastered{background:#3b2f0b;color:#fde68a}

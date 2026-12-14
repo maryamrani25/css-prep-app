@@ -25,7 +25,7 @@ export const MANUAL_STATUSES = ['not', 'learning', 'done', 'improve', 'passed'];
 export const isCovered = p => p && (p.status === 'done' || p.status === 'passed' || p.status === 'mastered');
 export function effectiveStatus(p, today) {
   if (!p) return 'not';
-  if (p.status === 'done' && p.nextRev && p.nextRev <= today) return 'due';
+  if (['done', 'passed', 'mastered'].includes(p.status) && p.nextRev && p.nextRev <= today) return 'due';
   return p.status;
 }
 export const REV_GAPS = [1, 3, 7, 21, 45]; // days after completion / each revision
@@ -82,9 +82,13 @@ export function buildPlan(date, settings, units, prog, sessions, subjects) {
   // 3) Vocabulary practice (separate)
   add('vocab', 'vocab', null, null, 'Vocabulary practice: learn and revise new words', settings.vocabMin || 0);
   // 4) Revision (spaced repetition) — oldest due first
+  // Weak units (failed tests) come first, then oldest due revisions
+  const weak = units.filter(u => prog[u.id]?.status === 'improve' && (!prog[u.id].nextRev || prog[u.id].nextRev <= date))
+    .sort((a, b) => (prog[a.id].lastTestPct ?? 100) - (prog[b.id].lastTestPct ?? 100));
   const due = units.filter(u => effectiveStatus(prog[u.id], date) === 'due')
     .sort((a, b) => (prog[a.id].nextRev || '').localeCompare(prog[b.id].nextRev || ''));
-  if (due.length) add('rev', 'revision', due[0].subject, due[0], 'Revise: ' + due[0].title, settings.revisionMin || 0);
+  const pick = weak[0] || due[0];
+  if (pick) add('rev', 'revision', pick.subject, pick, (weak[0] ? 'Revise weak topic: ' : 'Revise: ') + pick.title, settings.revisionMin || 0);
   else add('rev', 'review', null, null, "Review today's notes", settings.revisionMin || 0);
   return { id: date, target: tasks.reduce((a, t) => a + t.planned, 0), tasks, missed: false };
 }

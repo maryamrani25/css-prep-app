@@ -1,9 +1,10 @@
-import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=2m3';
-import { db, requestPersistence, STORES } from './db.js?v=2m3';
-import * as L from './logic.js?v=2m3';
-import * as Sync from './sync.js?v=2m3';
-import * as PR from './practice.js?v=2m3';
-import * as MK from './mock.js?v=2m3';
+import { COMPULSORY, OPTIONAL, OPTIONAL_GROUPS, OPTIONAL_SYLLABI, EXAM_NOTES, SOURCE, buildUnits, activeSubjects } from './data.js?v=2m4';
+import { db, requestPersistence, STORES } from './db.js?v=2m4';
+import * as L from './logic.js?v=2m4';
+import * as Sync from './sync.js?v=2m4';
+import * as PR from './practice.js?v=2m4';
+import * as MK from './mock.js?v=2m4';
+import * as RV from './revision.js?v=2m4';
 
 // ======================= state =======================
 // Active subjects = 6 compulsory + finalized optionals (rebuilt when settings change)
@@ -107,7 +108,7 @@ async function completeWork({ taskId, unitId, subject, kind, title, minutes, fin
       xpMsg += ' · +10 revision';
     } else {
       if (p.status === 'not') p.status = 'learning';
-      if (finishedUnit) { p.status = 'done'; p.completedAt = t; p.revStage = 0; p.nextRev = L.addDays(t, L.REV_GAPS[0]); xpMsg += ' · +25 unit done'; celebrate(); }
+      if (finishedUnit) { p.status = 'done'; p.completedAt = t; p.revStage = 0; p.testTs = Date.now(); p.nextRev = L.addDays(t, L.REV_GAPS[0]); xpMsg += ' · +25 unit done'; celebrate(); }
     }
     S.prog[unitId] = await db.put('progress', p);
   }
@@ -191,7 +192,9 @@ views.papers = id => PR.viewPapers(id);
 views.mock = () => MK.viewMock();
 views.mockresult = id => MK.viewMockResult(id);
 views.evaluate = id => MK.viewEvaluate(id);
-const PRACTICE_VIEWS = ['practice', 'mcq', 'written', 'write', 'answers', 'papers', 'mock', 'mockresult', 'evaluate'];
+views.revision = () => RV.viewRevision();
+views.analytics = () => RV.viewAnalytics();
+const PRACTICE_VIEWS = ['practice', 'mcq', 'written', 'write', 'answers', 'papers', 'mock', 'mockresult', 'evaluate', 'revision', 'analytics'];
 const OPEN = new Set(); // topics the user has expanded (kept open across re-renders)
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.topic) d.open ? OPEN.add(d.dataset.topic) : OPEN.delete(d.dataset.topic); }, true);
 
@@ -250,6 +253,7 @@ views.today = () => {
   </section>
 
   <section>
+    ${(() => { const n = UNITS.filter(u => ['due', 'improve'].includes(L.effectiveStatus(S.prog[u.id], C.t))).length; return n ? `<a class="card note revchip" href="#/revision">🔁 <b>${n}</b> unit(s) need revision or improvement → open Revision Center</a>` : ''; })()}
     <div class="row between"><h2>Today's plan <span class="muted sm">${doneCount}/${plan.tasks.length} done</span></h2>
       <div class="row gap"><button class="btn ghost sm" data-act="log-open">＋ Log other study</button>
       <button class="btn ghost sm" data-act="replan" title="Rebuild unfinished tasks">↻ Re-plan</button></div></div>
@@ -331,7 +335,7 @@ views.progress = () => {
   const strong = started ? [...ranked].sort((a, b) => b.p - a.p || b.h - a.h)[0] : null;
   const bd = L.badges({ sessions: S.sessions, prog: S.prog, streak: C.streak, comp: C.comp, plans: C.plans });
   const statusCount = {}; for (const u of UNITS) { const st = L.effectiveStatus(S.prog[u.id], C.t); statusCount[st] = (statusCount[st] || 0) + 1; }
-  return `<h1>Progress</h1>
+  return `<div class="row between"><h1>Progress</h1><span class="row gap"><a class="btn ghost sm" href="#/revision">🔁 Revision Center</a><a class="btn ghost sm" href="#/analytics">📊 Analytics</a></span></div>
     <section class="stats">
       <div class="card stat"><b>${C.comp.pct}%</b><span>Syllabus done</span><em>target today ${C.target}%</em></div>
       <div class="card stat"><b>${fmtMin(C.totalMin)}</b><span>Total studied</span><em>${S.sessions.length} sessions</em></div>
@@ -406,7 +410,7 @@ views.settings = () => {
     <div class="row gap"><button class="btn ghost" data-act="export">⬇ Download backup</button>
     <label class="btn ghost">⬆ Restore backup<input type="file" id="imp" accept=".json" hidden></label></div></section>
 
-  <section class="card"><h3>About</h3><p class="muted sm">CSS Prep · Stage 2 (M3). Syllabus: ${esc(SOURCE)}. ${UNITS.length} study units from ${SUBJECTS.length} active subjects. Data is stored on this device${cfg ? ' and in your Supabase account' : ''}.</p>
+  <section class="card"><h3>About</h3><p class="muted sm">CSS Prep · Stage 2 (M4). Syllabus: ${esc(SOURCE)}. ${UNITS.length} study units from ${SUBJECTS.length} active subjects. Data is stored on this device${cfg ? ' and in your Supabase account' : ''}.</p>
     <button class="btn danger sm" data-act="reset">Erase all data on this device</button></section>`;
 };
 
@@ -432,8 +436,9 @@ const findTask = id => S.plans[id.slice(0, 10)]?.tasks.find(t => t.id === id);
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act, id = el.dataset.id;
-  if (await PR.practiceAction(act, el)) return;
-  if (await MK.mockAction(act, el)) return;
+  if (await PR.practiceAction(act, el)) { if (await RV.applyTestResults() && !['write', 'mcq'].includes(route().name)) render(); return; }
+  if (await MK.mockAction(act, el)) { if (await RV.applyTestResults()) render(); return; }
+  if (await RV.revisionAction(act, el)) return;
   if (act === 'modal-close') return closeModal();
   if (act === 'task-start') {
     const tk = findTask(id); startTimer({ taskId: tk.id, unitId: tk.unitId, subject: tk.subject, kind: tk.kind, title: tk.title }); render();
@@ -512,7 +517,7 @@ document.addEventListener('change', async e => {
   const el = e.target.closest('[data-act="set-status"]'); if (!el) return;
   const id = el.dataset.id, v = el.value, t = today();
   const p = { id, status: 'not', minutes: 0, revStage: 0, ...(S.prog[id] || {}) };
-  p.status = v;
+  p.status = v; p.testTs = Date.now(); // only tests taken after this change can alter it
   if (v === 'done' && !p.completedAt) { p.completedAt = t; p.nextRev = L.addDays(t, 1); p.revStage = p.revStage || 0; celebrate(); }
   if (v === 'not' || v === 'learning') { delete p.completedAt; delete p.nextRev; }
   S.prog[id] = await db.put('progress', p); Sync.scheduleSync(); toast(`Status: ${L.STATUS[v]}`); render();
@@ -575,10 +580,13 @@ async function importBackup(e) {
 
 // ======================= boot =======================
 async function boot() {
-  const ctx = { S, db, $, esc, uid, toast, modal, closeModal, render: () => render(), Sync, today, UNITS: () => UNITS, SUBJ: () => SUBJ, SUBJECTS: () => SUBJECTS };
-  PR.initPractice(ctx); MK.initMock(ctx);
+  const ctx = { S, db, $, esc, uid, toast, modal, closeModal, render: () => render(), Sync, today, UNITS: () => UNITS, SUBJ: () => SUBJ, SUBJECTS: () => SUBJECTS, bar,
+    startUnitTimer: (id, kind) => { const u = UNIT[id]; startTimer({ taskId: null, unitId: u.id, subject: u.subject, kind, title: (kind === 'revision' ? 'Revise: ' : '') + u.title }); render(); },
+    logRevision: id => { const u = UNIT[id]; openFinishDialog({ taskId: null, unitId: u.id, subject: u.subject, kind: 'revision', title: 'Revise: ' + u.title }, 30, false); } };
+  PR.initPractice(ctx); MK.initMock(ctx); RV.initRevision(ctx);
   await loadAll();
   await PR.loadPractice();
+  await RV.applyTestResults();
   await ensureSetup();
   render();
   requestPersistence();
@@ -586,7 +594,7 @@ async function boot() {
     const el = $('#sync-dot'); if (el) { el.className = 'sync-dot ' + st.status; el.title = 'Sync: ' + st.status; }
     const s2 = $('#sync-status'); if (s2 && route().name === 'settings') render();
   });
-  window.addEventListener('synced', async () => { await loadAll(); await PR.loadPractice(); await ensureSetup(); if (!$('#modal').hidden || ['write', 'mcq', 'mock', 'evaluate'].includes(route().name)) return; render(); });
+  window.addEventListener('synced', async () => { await loadAll(); await PR.loadPractice(); await RV.applyTestResults(); await ensureSetup(); if (!$('#modal').hidden || ['write', 'mcq', 'mock', 'evaluate'].includes(route().name)) return; render(); });
   Sync.initSync();
   // New day while the app stays open
   let lastDay = today();
